@@ -1,0 +1,28 @@
+# Council-owned drainage designed to the Infrastructure Design Manual (IDM),
+# published by the Local Government Infrastructure Design Association and
+# adopted by many Victorian councils.
+#
+# Values inherit the generic base until verified against the current IDM
+# edition. When you verify a value, override it here with the IDM clause
+# and `verified: true`, e.g.
+#
+#   - id: IDM-COVER-ROAD
+#     parameter: min_cover_m.road
+#     value: 0.60
+#     title: Minimum cover in road reserve
+#     document: Infrastructure Design Manual (IDM) v5.x
+#     clause: "12.x.x"
+#     verified: true
+
+id: vic-council-idm
+name: Victorian council drainage - Infrastructure Design Manual (IDM)
+description: Council stormwater assets in IDM-adopting municipalities. Values unverified until you confirm them against the current IDM.
+extends: base-vic-stormwater
+
+rules:
+  - id: IDM-MIN-DIA
+    parameter: min_diameter_mm
+    value: 300
+    title: Minimum diameter of council drainage pipes (road reserve / public land)
+    document: Infrastructure Design Manual (IDM)
+    clause: TBC

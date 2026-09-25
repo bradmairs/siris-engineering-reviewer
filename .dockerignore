@@ -1,0 +1,11 @@
+.git
+.venv
+data
+ollama
+standards
+**/__pycache__
+*.egg-info
+.pytest_cache
+sample
+siris-review
+.env

@@ -1,0 +1,30 @@
+services:
+  siris:
+    build: .
+    image: siris-engineering-reviewer:latest
+    container_name: siris
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file: .env
+    volumes:
+      - ./data:/data                      # reviews + uploaded drawings
+      - ./standards:/standards:ro         # your own / verified standards profiles (optional)
+    environment:
+      SIRIS_STANDARDS_DIR: /standards
+
+  # Optional: fully local AI with Ollama instead of the Anthropic API.
+  # Set SIRIS_LLM_PROVIDER=ollama in .env and uncomment. Needs a vision-capable model and a GPU
+  # for reasonable speed, e.g. `docker compose exec ollama ollama pull qwen2.5vl:32b`.
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ./ollama:/root/.ollama
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: all
+  #             capabilities: [gpu]

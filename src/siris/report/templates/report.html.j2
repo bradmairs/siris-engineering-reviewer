@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pre-review – {{ r.project.name }}</title>
+<style>
+:root { --bg:#fff; --fg:#1d232b; --muted:#5d6875; --line:#dde2e8; --card:#f6f8fa;
+  --critical:#c62828; --major:#e66c00; --check:#b58900; --optimisation:#1f6fd1; --info:#6b7280; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14181d; --fg:#e4e8ed; --muted:#9aa5b1; --line:#2c333b; --card:#1b2027; } }
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { margin: 0 0 4px; font-size: 22px; } h2 { margin: 32px 0 8px; font-size: 17px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+.muted { color: var(--muted); }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+.chip { border:1px solid var(--line); border-radius:6px; padding:6px 12px; background:var(--card); }
+.chip b { font-size:18px; margin-right:6px; }
+.sev { display:inline-block; min-width:92px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:#fff; border-radius:4px; padding:2px 6px; text-align:center; }
+.sev.critical{background:var(--critical)} .sev.major{background:var(--major)} .sev.check{background:var(--check)} .sev.optimisation{background:var(--optimisation)} .sev.info{background:var(--info)}
+details.f { border:1px solid var(--line); border-radius:6px; margin:6px 0; background:var(--card); }
+details.f > summary { cursor:pointer; padding:8px 12px; list-style:none; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+details.f > summary::-webkit-details-marker { display:none; }
+details.f .body { padding: 4px 16px 12px; border-top:1px solid var(--line); }
+.fid { font-family: ui-monospace, monospace; font-weight:600; }
+.dismissed { opacity:.55; }
+.why dt { font-weight:600; margin-top:8px; } .why dd { margin:2px 0 0 0; }
+pre { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:8px; overflow-x:auto; white-space:pre-wrap; margin:4px 0; font-size:12.5px; }
+table { border-collapse: collapse; width:100%; font-size:12.5px; }
+th, td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; vertical-align:top; }
+th { background:var(--card); }
+.table-wrap { overflow-x:auto; }
+.badge { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 5px; margin-left:4px; }
+.badge.warn { border-color: var(--major); color: var(--major); }
+.summary { white-space: pre-wrap; background:var(--card); border-left:3px solid var(--optimisation); padding:10px 14px; border-radius:4px; }
+</style>
+</head>
+<body><main>
+<h1>Preliminary engineering pre-review</h1>
+<div class="muted">{{ r.project.name }} · profile: {{ profile.name }} · {{ r.created }} · {{ r.project.sheets|length }} sheet(s) from {{ r.project.files|length }} file(s)</div>
+
+<div class="chips">
+{% for sev, label in [("critical","Critical"),("major","Major"),("check","Check"),("optimisation","Optimisation"),("info","Information")] %}
+  <div class="chip"><b>{{ counts[sev] }}</b><span class="sev {{ sev }}">{{ label }}</span></div>
+{% endfor %}
+</div>
+
+<p class="muted">This is an automated pre-review to help the designer catch errors before formal review. It does not replace
+review by a qualified engineer. “Check” means something looks unusual, not that it is wrong. Findings that rely on
+rule values not yet verified against the source document are marked <span class="badge warn">rule unverified</span>.</p>
+
+{% if r.summary %}<h2>Senior reviewer summary (AI)</h2><div class="summary">{{ r.summary }}</div>{% endif %}
+{% if r.ai_status %}<p class="muted">{{ r.ai_status }}</p>{% endif %}
+
+<h2>Findings</h2>
+{% for f in r.findings %}
+<details class="f {% if f.disposition == 'dismissed' %}dismissed{% endif %}">
+  <summary><span class="sev {{ f.severity.value }}">{{ f.severity.value }}</span><span class="fid">{{ f.id }}</span>
+    <b>{{ f.title }}</b> <span class="muted">— {{ f.subject }}</span>
+    {% if f.origin == 'ai' %}<span class="badge">AI</span>{% endif %}
+    {% if f.disposition != 'open' %}<span class="badge">{{ f.disposition }}</span>{% endif %}
+  </summary>
+  <div class="body">
+    <p>{{ f.summary }}</p>
+    <dl class="why">
+      {% if f.evidence %}<dt>Drawing evidence</dt><dd><ul>{% for e in f.evidence %}<li>{{ e.label() }}{% if e.text %}: “{{ e.text }}”{% endif %}</li>{% endfor %}</ul></dd>{% endif %}
+      {% if f.values %}<dt>Extracted values</dt><dd>{% for k, v in f.values.items() %}{{ k }} = {{ v }}{% if not loop.last %}; {% endif %}{% endfor %}</dd>{% endif %}
+      {% if f.calculation %}<dt>Calculation</dt><dd><pre>{{ f.calculation }}</pre></dd>{% endif %}
+      {% if f.requirement %}<dt>Requirement</dt><dd>{{ f.requirement.description }}{% if f.requirement.value is not none %}: <b>{{ f.requirement.value }}</b>{% endif %}
+        {% if f.requirement.document %}<br><span class="muted">{{ f.requirement.document }}{% if f.requirement.clause %}, clause {{ f.requirement.clause }}{% endif %}</span>{% endif %}
+        {% if not f.requirement.verified %}<span class="badge warn">rule unverified</span>{% endif %}</dd>{% endif %}
+      {% if f.reasoning %}<dt>Reasoning</dt><dd>{{ f.reasoning }}</dd>{% endif %}
+      <dt>Confidence</dt><dd>{{ f.confidence.value|capitalize }}</dd>
+      {% if f.action %}<dt>Recommended action</dt><dd>{{ f.action }}</dd>{% endif %}
+      {% if f.disposition_note %}<dt>Engineer's note</dt><dd>{{ f.disposition_note }}</dd>{% endif %}
+    </dl>
+  </div>
+</details>
+{% else %}
+<p>No findings.</p>
+{% endfor %}
+
+<h2>Extracted design model</h2>
+<p class="muted">What the reviewer understood from the drawings. If something here is wrong, correct the model and re-run.</p>
+<div class="table-wrap"><table>
+<tr><th>Structure</th><th>Type</th><th>Status</th><th>Surface</th><th>IL in</th><th>IL out</th><th>Depth (stated)</th><th>Chainage</th></tr>
+{% for s in r.project.network.structures.values() %}
+<tr><td>{{ s.label }}</td><td>{{ s.kind }}</td><td>{{ s.status.value }}</td><td>{{ fmt(s.surface_level) }}</td><td>{{ fmt(s.invert_in) }}</td><td>{{ fmt(s.invert_out) }}</td><td>{{ fmt(s.depth, 2) }}</td><td>{{ fmt(s.chainage, 2) }}</td></tr>
+{% endfor %}
+</table></div>
+<br>
+<div class="table-wrap"><table>
+<tr><th>Pipe</th><th>DN</th><th>Material</th><th>Class</th><th>Grade stated</th><th>Grade (levels)</th><th>Length</th><th>US IL</th><th>DS IL</th><th>Q design</th><th>Location</th></tr>
+{% for p in r.project.network.pipes %}
+<tr><td>{{ p.id }}</td><td>{{ p.diameter_mm or '—' }}</td><td>{{ p.material or '—' }}</td><td>{{ p.pipe_class or '—' }}</td><td>{{ fmt(p.grade_pct, 2) }}</td><td>{{ fmt(p.calc_grade_pct, 2) }}</td><td>{{ fmt(p.length_m, 2) }}</td><td>{{ fmt(p.us_invert) }}</td><td>{{ fmt(p.ds_invert) }}</td><td>{{ fmt(p.design_flow_m3s) }}</td><td>{{ p.location }}</td></tr>
+{% endfor %}
+</table></div>
+
+{% if r.project.extraction_warnings %}
+<h2>Extraction warnings</h2>
+<ul>{% for w in r.project.extraction_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Sheets</h2>
+<div class="table-wrap"><table>
+<tr><th>Drawing</th><th>Title</th><th>Rev</th><th>Type</th><th>File</th></tr>
+{% for sh in r.project.sheets %}<tr><td>{{ sh.number or '—' }}</td><td>{{ sh.title or '—' }}</td><td>{{ sh.revision or '—' }}</td><td>{{ sh.kind }}</td><td>{{ sh.file }} p{{ sh.page + 1 }}</td></tr>{% endfor %}
+</table></div>
+
+{% if r.settings.context_notes %}
+<h2>Engineer's context notes</h2>
+<ul>{% for n in r.settings.context_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Standards profile: {{ profile.name }}</h2>
+<div class="table-wrap"><table>
+<tr><th>Rule</th><th>Value</th><th>Source</th><th>Verified</th></tr>
+{% for rule in profile.rules|sort(attribute='parameter') %}
+<tr><td>{{ rule.title }}<br><span class="muted">{{ rule.id }} · {{ rule.parameter }}</span></td><td>{{ rule.value }}</td><td>{{ rule.document or '—' }}{% if rule.clause %}, cl. {{ rule.clause }}{% endif %}</td><td>{{ 'yes' if rule.verified else 'no' }}</td></tr>
+{% endfor %}
+</table></div>
+</main></body></html>
