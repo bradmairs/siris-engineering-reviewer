@@ -122,6 +122,23 @@ with `clause: TBC`. Australian Standards and authority manuals are copyrighted a
 on a check, confirm the value and clause against your licensed or current copy and record it in a profile of your own. See
 [docs/standards-library.md](docs/standards-library.md). The report marks every finding that relies on an unverified value.
 
+## Standards from the Siris Engineering Archive
+
+When the [Siris Engineering Archive](https://github.com/bradmairs/Engineering-Archive) is configured, standards
+profiles are fetched live from it on every review, including the parents a profile `extends`:
+
+```
+SIRIS_ARCHIVE_BASE_URL=http://192.168.0.100:<archive-port>
+SIRIS_ARCHIVE_API_KEY=<read-scoped key from the Archive's Integrations page>   # same pattern as SirisAI
+```
+
+- It uses `GET /api/external/standards` to list profiles and `GET /api/external/standards/{slug}` to fetch one. Both
+  send the `X-API-Key` header.
+- Archive profiles appear in the profile list alongside the bundled ones, with "(Archive)" after their name.
+- **Fallback:** if these settings are unset, only the bundled and `./standards` YAML profiles are used, exactly as
+  before. If they are set but the Archive is unreachable, or doesn't have a profile that exists locally, the local copy
+  is used. The review status line and the report then say that bundled values were used.
+
 ## AI provider, privacy and cost
 
 - `SIRIS_LLM_PROVIDER=anthropic` (default) uses Claude through the Anthropic API (`claude-opus-5` by default, with

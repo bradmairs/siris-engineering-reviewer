@@ -11,6 +11,13 @@ base-vic-stormwater (abstract)     generic Victorian practice, all values unveri
 └── private-as3500                 on-lot drainage – AS/NZS 3500.3
 ```
 
+**Siris Engineering Archive.** When `SIRIS_ARCHIVE_BASE_URL` and `SIRIS_ARCHIVE_API_KEY` are set, profiles come from
+the Archive API (`/api/external/standards[/{slug}]`, `X-API-Key` header). They are fetched live on every review, and so
+is each profile's `extends` chain. The JSON has the same fields as the YAML below; the Archive's `id` is the slug.
+Local YAML stays available: it is the whole library when the Archive isn't configured, and the fallback when it can't
+serve a profile. Every loaded profile records whether it came from `archive`, `local` or `mixed` sources, and the
+report shows this.
+
 Built-in profiles are in `src/siris/standards/library/profiles/`. Your own go in `./standards/` (mounted at
 `/standards`, pointed to by `SIRIS_STANDARDS_DIR`). A file there with the same id as a built-in profile replaces it.
 

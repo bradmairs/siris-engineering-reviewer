@@ -18,6 +18,9 @@ def _isolated(monkeypatch, tmp_path):
 
     monkeypatch.setenv("SIRIS_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("SIRIS_LLM_PROVIDER", "none")
+    # empty (not unset) so a developer's .env can't point tests at a real Archive
+    monkeypatch.setenv("SIRIS_ARCHIVE_BASE_URL", "")
+    monkeypatch.setenv("SIRIS_ARCHIVE_API_KEY", "")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

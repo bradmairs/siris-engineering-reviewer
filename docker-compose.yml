@@ -12,6 +12,9 @@ services:
       - ./standards:/standards:ro         # your own / verified standards profiles (optional)
     environment:
       SIRIS_STANDARDS_DIR: /standards
+      # Standards from the Siris Engineering Archive: set SIRIS_ARCHIVE_BASE_URL (e.g.
+      # http://192.168.0.100:<archive-port>) and SIRIS_ARCHIVE_API_KEY (read-scoped key from
+      # the Archive's Integrations page) in .env. Unset -> bundled / ./standards YAML only.
 
   # Optional: fully local AI with Ollama instead of the Anthropic API.
   # Set SIRIS_LLM_PROVIDER=ollama in .env and uncomment. Needs a vision-capable model and a GPU

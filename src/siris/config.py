@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     # Extra directory of YAML standards profiles/rules that overrides the built-in library.
     standards_dir: Path | None = None
     default_profile: str = "vic-council-idm"
+    # Siris Engineering Archive: when both are set, standards profiles are fetched live from
+    # {archive_base_url}/api/external/standards using a read-scoped key from the Archive's
+    # Integrations page. Unset -> bundled YAML profiles only.
+    archive_base_url: str | None = None
+    archive_api_key: str | None = None
+    archive_timeout_s: float = 10.0
 
     # LLM provider: "anthropic", "ollama" or "none"
     llm_provider: str = "anthropic"

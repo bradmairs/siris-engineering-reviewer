@@ -113,6 +113,7 @@ rule values not yet verified against the source document are marked <span class=
 {% endif %}
 
 <h2>Standards profile: {{ profile.name }}</h2>
+<p class="muted">Source: {{ {"archive": "Siris Engineering Archive", "local": "bundled / local YAML library", "mixed": "Siris Engineering Archive and bundled / local YAML library"}[profile.source] }}</p>
 <div class="table-wrap"><table>
 <tr><th>Rule</th><th>Value</th><th>Source</th><th>Verified</th></tr>
 {% for rule in profile.rules|sort(attribute='parameter') %}
