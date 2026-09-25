@@ -273,6 +273,7 @@ class Review(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
     summary: str | None = None  # senior reviewer narrative
     ai_status: str | None = None
+    ai_calls: list[dict[str, Any]] = Field(default_factory=list)  # per-call timings (label, seconds, tokens)
 
     def counts(self) -> dict[str, int]:
         out = {s.value: 0 for s in SEVERITY_ORDER}
