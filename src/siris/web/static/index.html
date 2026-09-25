@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siris Engineering Reviewer</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a href="#/" class="brand">Siris <span>engineering pre-review</span></a>
+  <div id="health" class="health muted"></div>
+</header>
+<div class="layout">
+  <aside class="sidebar">
+    <a class="btn primary block" href="#/new">+ New review</a>
+    <h3>Reviews</h3>
+    <ul id="review-list" class="review-list"></ul>
+  </aside>
+  <main id="view" class="view"></main>
+</div>
+
+<template id="tpl-new">
+  <section class="card narrow">
+    <h2>New review</h2>
+    <form id="new-form">
+      <label>Project name <input name="name" required placeholder="e.g. Smith St subdivision – Stage 2"></label>
+      <label>Standards profile <select name="profile" id="profile-select"></select></label>
+      <p class="muted small" id="profile-desc"></p>
+      <label class="drop" id="drop">
+        <input type="file" name="files" accept="application/pdf" multiple required>
+        <span>Drop the drawing PDFs here (plan, long sections, details…) or click to choose</span>
+        <ul id="file-names" class="small"></ul>
+      </label>
+      <label>Context for the reviewer <span class="muted small">(one per line, optional)</span>
+        <textarea name="notes" rows="3" placeholder="e.g. Pipes SWP7–SWP9 are in a VicRoads road reserve.&#10;Existing pit SWP1 levels confirmed by survey."></textarea></label>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="use_ai" checked> AI review</label>
+        <label class="check"><input type="checkbox" name="use_vision"> Also read every sheet with vision (slower; scanned sheets are always read)</label>
+      </div>
+      <button class="btn primary" type="submit">Start review</button>
+      <p id="new-error" class="error"></p>
+    </form>
+  </section>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

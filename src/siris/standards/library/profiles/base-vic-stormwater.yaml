@@ -1,0 +1,155 @@
+# Base stormwater drainage rules - generic Victorian practice.
+#
+# IMPORTANT: these are typical starting values, entered from general practice,
+# NOT transcribed from the source documents. Every rule is `verified: false`
+# until you check the value and clause against your licensed copy of the
+# document (or your authority's current manual), then update `value`,
+# `clause` and set `verified: true`. The report flags findings that rely on
+# unverified rules.
+#
+# Parameters are referenced by the checks in src/siris/checks/*. Authority
+# profiles `extends: base-vic-stormwater` and override individual parameters.
+
+id: base-vic-stormwater
+name: Base - Victorian stormwater (generic)
+description: Generic good-practice values. Extended by the authority profiles.
+abstract: true
+
+rules:
+  # ---- Cover (surface level to outside crown of pipe) ---------------------
+  - id: SW-COVER-ROAD
+    parameter: min_cover_m.road
+    value: 0.60
+    title: Minimum cover to pipe in road reserve / trafficked pavement
+    document: AS/NZS 3725 (concrete) / AS/NZS 2566.1 (flexible) and council design manual
+    clause: TBC
+    note: Cover under pavement is often measured below subgrade level; confirm the authority's definition.
+  - id: SW-COVER-NATURESTRIP
+    parameter: min_cover_m.nature_strip
+    value: 0.45
+    title: Minimum cover to pipe in nature strip / footpath
+    document: Council design manual
+    clause: TBC
+  - id: SW-COVER-EASEMENT
+    parameter: min_cover_m.easement
+    value: 0.45
+    title: Minimum cover to pipe in drainage easement (non-trafficked)
+    document: Council design manual
+    clause: TBC
+  - id: SW-COVER-OPENSPACE
+    parameter: min_cover_m.open_space
+    value: 0.45
+    title: Minimum cover to pipe in open space
+    document: Council design manual
+    clause: TBC
+
+  # ---- Pipe size / grade / length -----------------------------------------
+  - id: SW-MIN-DIA
+    parameter: min_diameter_mm
+    value: 300
+    title: Minimum pipe diameter for public drainage mains
+    document: Council design manual
+    clause: TBC
+    note: Property connections / easement drains are often permitted smaller (e.g. 225 mm) - override per authority.
+  - id: SW-MIN-GRADE
+    parameter: min_grade_pct
+    value: 0.50
+    title: Minimum pipe grade (1 in 200)
+    document: Council design manual
+    clause: TBC
+    note: Usually governed by the self-cleansing velocity rule; some authorities permit flatter grades for large pipes.
+  - id: SW-MAX-GRADE
+    parameter: max_grade_pct
+    value: 10.0
+    title: Grade above which anchor blocks / special design are normally required
+    document: Council design manual / AS/NZS 3725
+    clause: TBC
+  - id: SW-MAX-LENGTH
+    parameter: max_pipe_length_m
+    value: 100.0
+    title: Maximum distance between access structures (pits/MHs)
+    document: Council design manual
+    clause: TBC
+    note: Often size dependent (e.g. longer spacing allowed for larger pipes).
+  - id: SW-MAX-DEPTH
+    parameter: max_structure_depth_m
+    value: 3.0
+    title: Depth to invert beyond which a structure warrants specific design review (access, confined space, structural)
+    document: Engineering judgement / authority standard drawings
+    clause: n/a
+  - id: SW-OBVERT
+    parameter: obvert_match_required
+    value: true
+    title: Where pipe size increases through a structure, outlet obvert should not be higher than the inlet obvert
+    document: ARR 2019 Book 9 / general hydraulic practice
+    clause: TBC
+
+  # ---- Hydraulics ---------------------------------------------------------
+  - id: SW-MIN-VEL
+    parameter: min_velocity_ms
+    value: 0.7
+    title: Minimum full-bore velocity (self-cleansing)
+    document: Council design manual / ARR 2019
+    clause: TBC
+  - id: SW-MAX-VEL
+    parameter: max_velocity_ms
+    value: 6.0
+    title: Maximum full-bore velocity (scour / energy)
+    document: Council design manual
+    clause: TBC
+  - id: SW-MAX-UTIL
+    parameter: max_capacity_utilisation
+    value: 1.0
+    title: Design flow not to exceed full-bore pipe capacity (without an HGL analysis showing acceptable surcharge)
+    document: ARR 2019 Book 9
+    clause: TBC
+  - id: SW-MANNING
+    parameter: manning_n
+    value: {RCP: 0.013, FRC: 0.012, UPVC: 0.011, PE: 0.011, HDPE: 0.011, PP: 0.011, GRP: 0.011, DICL: 0.012, VC: 0.013, default: 0.013}
+    title: Manning's roughness coefficients used for full-bore capacity
+    document: Typical published values - confirm against the project hydraulic basis of design
+    clause: n/a
+
+  # ---- Pipe outside diameters (for cover calculation) ----------------------
+  - id: SW-OD-RCP
+    parameter: pipe_od_mm.RCP
+    value: {225: 290, 300: 362, 375: 445, 450: 534, 525: 616, 600: 698, 675: 781, 750: 864, 825: 946, 900: 1029, 1050: 1194, 1200: 1359, 1350: 1524, 1500: 1689, 1800: 2044}
+    title: Approximate outside diameter of steel-reinforced concrete pipe (rubber ring joint)
+    document: AS 4058 / manufacturer data
+    clause: n/a
+    note: Approximate - check against the specified manufacturer's data. Other materials use DN x 1.1 unless listed.
+
+  # ---- Tolerances used by the drawing-consistency / arithmetic checks -----
+  - id: TOL-LEVEL
+    parameter: tolerance.level_m
+    value: 0.005
+    title: Tolerance when comparing the same level shown in two places
+    document: Siris internal
+  - id: TOL-GRADE
+    parameter: tolerance.grade_pct
+    value: 0.02
+    title: Tolerance between stated grade and grade computed from inverts and length (absolute %)
+    document: Siris internal
+  - id: TOL-LENGTH
+    parameter: tolerance.length_m
+    value: 0.5
+    title: Tolerance between stated pipe length and chainage difference
+    document: Siris internal
+    note: Stated lengths are often pit-centre to pit-centre while chainages may differ slightly - raise if too noisy.
+  - id: TOL-DEPTH
+    parameter: tolerance.depth_m
+    value: 0.02
+    title: Tolerance between stated depth and surface minus invert
+    document: Siris internal
+
+  # ---- Optimisation triggers ---------------------------------------------
+  - id: OPT-EXCESS-COVER
+    parameter: optimisation.excess_cover_m
+    value: 1.0
+    title: Cover in excess of the minimum at the head of a line that may indicate the line could be shallower
+    document: Engineering judgement
+  - id: OPT-LOW-UTIL
+    parameter: optimisation.low_utilisation
+    value: 0.35
+    title: Capacity utilisation below which a smaller pipe may be feasible
+    document: Engineering judgement

@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t siris-engineering-reviewer:ci .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name siris -p 8080:8080 -e SIRIS_LLM_PROVIDER=none siris-engineering-reviewer:ci
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/health && break; sleep 1; done
+          curl -sf localhost:8080/ > /dev/null
+          docker exec siris siris demo --out /data/sample
+          docker exec siris siris review /data/sample/C-201\ Drainage\ Plan.pdf /data/sample/C-301\ Long\ Sections.pdf --no-ai --out /data/out

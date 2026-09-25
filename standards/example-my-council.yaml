@@ -1,0 +1,16 @@
+# Example: a council-specific profile layered on top of the IDM profile.
+# Rename, then replace the values and clauses with ones you have verified.
+id: example-my-council
+name: Example council (edit me)
+description: Example of a verified council profile. Replace values with your own.
+extends: vic-council-idm
+
+rules:
+  - id: EXAMPLE-COVER-ROAD
+    parameter: min_cover_m.road
+    value: 0.60
+    title: Minimum cover in road reserve
+    document: Example Council Engineering Design Guidelines
+    clause: "X.X"
+    verified: false
+    note: Set verified to true once the value and clause are confirmed.

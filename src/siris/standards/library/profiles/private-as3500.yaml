@@ -1,0 +1,41 @@
+# On-lot / private stormwater drainage designed to AS/NZS 3500.3.
+# Plumbing-standard values differ materially from council practice (smaller
+# pipes, flatter grades, lower cover in non-trafficked areas). Confirm every
+# value against your copy of AS/NZS 3500.3 before relying on it.
+
+id: private-as3500
+name: Private / property stormwater - AS/NZS 3500.3
+description: On-lot drainage. Values unverified - confirm against AS/NZS 3500.3.
+extends: base-vic-stormwater
+
+rules:
+  - id: AS3500-MIN-DIA
+    parameter: min_diameter_mm
+    value: 90
+    title: Minimum nominal size of stormwater drain
+    document: AS/NZS 3500.3
+    clause: TBC
+  - id: AS3500-MIN-GRADE
+    parameter: min_grade_pct
+    value: 0.5
+    title: Minimum grade for stormwater drains
+    document: AS/NZS 3500.3
+    clause: TBC
+    note: Minimum grade depends on pipe size in AS/NZS 3500.3 - encode the table if you use this profile heavily.
+  - id: AS3500-COVER-EASEMENT
+    parameter: min_cover_m.easement
+    value: 0.30
+    title: Minimum cover in non-trafficked areas
+    document: AS/NZS 3500.3
+    clause: TBC
+  - id: AS3500-COVER-OPENSPACE
+    parameter: min_cover_m.open_space
+    value: 0.30
+    title: Minimum cover in non-trafficked areas
+    document: AS/NZS 3500.3
+    clause: TBC
+  - id: AS3500-MIN-VEL
+    parameter: min_velocity_ms
+    value: 0.0
+    title: No self-cleansing velocity check for private drains (disabled)
+    document: n/a

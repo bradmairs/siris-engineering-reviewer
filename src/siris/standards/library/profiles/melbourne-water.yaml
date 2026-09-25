@@ -1,0 +1,23 @@
+# Melbourne Water regional drainage assets (typically larger trunk drains).
+# Melbourne Water publishes its own design and construction requirements for
+# developer-delivered assets; confirm the current document and update the
+# values/clauses below before relying on them.
+
+id: melbourne-water
+name: Melbourne Water - regional drainage assets
+description: Trunk / regional drains to be handed to Melbourne Water. Values unverified.
+extends: base-vic-stormwater
+
+rules:
+  - id: MW-MIN-DIA
+    parameter: min_diameter_mm
+    value: 375
+    title: Minimum diameter for Melbourne Water drainage assets
+    document: Melbourne Water developer design requirements (confirm current document)
+    clause: TBC
+  - id: MW-MAX-LENGTH
+    parameter: max_pipe_length_m
+    value: 120.0
+    title: Maximum distance between access structures on trunk drains
+    document: Melbourne Water developer design requirements (confirm current document)
+    clause: TBC
