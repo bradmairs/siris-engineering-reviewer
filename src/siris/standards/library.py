@@ -188,7 +188,8 @@ def list_profiles() -> list[dict[str, str]]:
         out[pid] = {"id": pid, "name": raw.get("name", pid), "description": raw.get("description", ""), "source": "local"}
     if archive_configured():
         try:
-            items = _archive_get("/api/external/standards")
+            data = _archive_get("/api/external/standards")
+            items = data.get("items", []) if isinstance(data, dict) else data
         except (KeyError, ArchiveError) as e:
             log.warning("could not list Archive standards profiles, showing local ones only: %s", e)
             items = []

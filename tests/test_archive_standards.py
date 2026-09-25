@@ -48,7 +48,7 @@ def archive(monkeypatch):
         if req.headers.get("X-API-Key") != KEY:
             return httpx.Response(401)
         if req.url.path == "/api/external/standards":
-            return httpx.Response(200, json=LISTING)
+            return httpx.Response(200, json={"items": LISTING})
         slug = req.url.path.removeprefix("/api/external/standards/")
         if slug in profiles:
             return httpx.Response(200, json=profiles[slug])
