@@ -14,7 +14,7 @@ from .llm.provider import get_provider
 from .llm.reviewers import run_ai_review
 from .llm.vision import vision_extract
 from .model import Project, Review
-from .standards.library import load_profile
+from .standards.library import archive_configured, load_profile
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,11 @@ def run_review(review: Review, files: list[tuple[Path, str]], progress: Callable
     provider = get_provider(settings)
     ai_ready = rs.use_ai and provider.available()
     notes: list[str] = []
+    if archive_configured() and profile.source != "archive":
+        notes.append(
+            f"Standards: the Siris Engineering Archive could not supply all of profile '{rs.profile}' "
+            f"({profile.source}), so the bundled local rule values were used where needed."
+        )
     if rs.use_ai and not ai_ready:
         notes.append(f"AI review skipped: provider '{provider.name}' is not configured or not reachable.")
 

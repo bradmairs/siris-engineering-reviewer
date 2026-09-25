@@ -51,7 +51,7 @@ async function showNew() {
   view.replaceChildren($("#tpl-new").content.cloneNode(true));
   if (!state.profiles.length) state.profiles = await api("/api/profiles");
   const sel = $("#profile-select");
-  sel.innerHTML = state.profiles.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  sel.innerHTML = state.profiles.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.source === "archive" ? " (Archive)" : ""}</option>`).join("");
   const desc = () => { $("#profile-desc").textContent = state.profiles.find((p) => p.id === sel.value)?.description || ""; };
   sel.onchange = desc; desc();
 
