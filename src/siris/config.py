@@ -25,8 +25,18 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5"
     anthropic_effort: str = "high"
     ollama_url: str = "http://ollama:11434"
-    ollama_model: str = "qwen2.5vl:32b"
+    ollama_model: str = "qwen3.5:9b"
+    # Context window for Ollama. Larger costs VRAM (KV cache); 16k fits a ~10B model on a 12 GB card.
+    ollama_num_ctx: int = 16384
+    # Qwen3-family models "think" before answering by default, which is slow on consumer GPUs.
+    ollama_think: bool = False
+    ollama_keep_alive: str = "30m"  # keep the model loaded between the calls of a review
     llm_timeout_s: float = 600.0
+    # AI review mode:
+    #   full - three specialist reviewers + senior reviewer, sheets sent as overview + zoomed tiles
+    #   fast - one combined reviewer call (also writes the summary), one image per sheet
+    #   auto - fast for local models (ollama), full for the Anthropic API
+    ai_mode: str = "auto"
     # Images sent to the AI reviewers per review (cost control). Each sheet is sent as an
     # overview plus, when ai_tiles is on, a 2x2 grid of zoomed tiles so small text is legible.
     ai_max_images: int = 20

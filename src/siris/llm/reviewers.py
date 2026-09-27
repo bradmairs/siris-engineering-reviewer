@@ -60,6 +60,14 @@ class AIReview(BaseModel):
     findings: list[AIFinding]
 
 
+class FastReview(BaseModel):
+    """Fast mode: one call does the specialists' work and writes the summary."""
+
+    summary: str
+    top_priorities: list[str]
+    findings: list[AIFinding]
+
+
 class SeniorReview(BaseModel):
     summary: str
     top_priorities: list[str]
@@ -123,6 +131,25 @@ most and why, and what to fix before sending for formal review. Refer to finding
 Leave the list empty if there are none."""
 
 
+FAST = (
+    "You are the reviewing engineer, covering all three of these areas in one pass:\n\n"
+    + "\n\n".join(f"{title.upper()}: {brief}" for title, brief in ROLES.values())
+    + "\n\nAlso write:\n"
+    "- summary: 80-180 words of plain prose on the overall state of the drawings and what to fix before formal "
+    "review, referring to findings by ID (deterministic IDs as listed; your own findings by their title).\n"
+    "- top_priorities: up to 5 short items, most important first.\n"
+    "Do not repeat the deterministic findings as your own findings."
+)
+
+
+def review_mode(provider: Provider, settings: Settings) -> str:
+    """'fast' or 'full' (see Settings.ai_mode)."""
+    mode = (settings.ai_mode or "auto").lower()
+    if mode in ("fast", "full"):
+        return mode
+    return "fast" if provider.name == "ollama" else "full"
+
+
 # --------------------------------------------------------------------------
 # Context
 # --------------------------------------------------------------------------
@@ -183,7 +210,9 @@ def build_context(
     review: ReviewSettings,
     files: list[Path],
     settings: Settings,
+    tiles: bool | None = None,
 ) -> list[Part]:
+    tiles = settings.ai_tiles if tiles is None else tiles
     parts: list[Part] = []
     sheets_txt = "\n\n".join(
         f"=== Sheet {sh.name} | {sh.title or ''} | kind: {sh.kind} | rev {sh.revision or '?'} | file {sh.file} p{sh.page + 1} ===\n{sh.text}"
@@ -202,7 +231,7 @@ def build_context(
                 f"## Extraction warnings\n{warnings}\n\n"
                 f"## Deterministic check findings (already reported)\n{det}\n\n"
                 f"## Text extracted from each sheet\n{sheets_txt}\n\n"
-                "## Sheet images follow (overview, then zoomed tiles)."
+                + ("## Sheet images follow (overview, then zoomed tiles)." if tiles else "## Sheet images follow.")
             )
         )
     )
@@ -212,7 +241,7 @@ def build_context(
     for sh in sorted(project.sheets, key=lambda s: order.get(s.kind, 9)):
         if budget <= 0:
             break
-        imgs = render_for_ai(files[sh.file_index], sh.page, settings.ai_image_long_edge_px, settings.ai_tiles)
+        imgs = render_for_ai(files[sh.file_index], sh.page, settings.ai_image_long_edge_px, tiles)
         for name, png in imgs[:budget]:
             parts.append(Part(text=f"Sheet {sh.name} ({sh.title or sh.kind}) - {name}:"))
             parts.append(Part(png=png))
@@ -273,7 +302,7 @@ def _to_finding(f: AIFinding, role: str, project: Project, pages: list[PageText]
         confidence=Confidence(f.confidence),
         action=f.action,
         origin="ai",
-        values={"ai_category": f.category, "reviewer": ROLES[role][0]},
+        values={"ai_category": f.category, "reviewer": ROLES[role][0] if role in ROLES else "Combined reviewer"},
     )
 
 
@@ -295,8 +324,12 @@ def run_ai_review(
 ) -> tuple[list[Finding], str | None, list[str]]:
     """Returns (ai_findings, senior_summary, errors)."""
     settings = settings or get_settings()
+    mode = review_mode(provider, settings)
     progress("Preparing drawings for AI review")
-    context = build_context(project, findings, profile, review, files, settings)
+    context = build_context(project, findings, profile, review, files, settings, tiles=settings.ai_tiles and mode == "full")
+    if mode == "fast":
+        return _run_fast(provider, project, pages, context, progress)
+
     errors: list[str] = []
     results: dict[str, list[Finding]] = {}
 
@@ -304,7 +337,7 @@ def run_ai_review(
         title, brief = ROLES[role]
         prompt = f"You are the {title}.\n\n{brief}"
         try:
-            out = provider.generate(SYSTEM, context + [Part(text=prompt)], AIReview)
+            out = provider.generate(SYSTEM, context + [Part(text=prompt)], AIReview, label=title)
             results[role] = [_to_finding(f, role, project, pages) for f in out.findings]
         except LLMError as e:
             errors.append(f"{title}: {e}")
@@ -312,9 +345,14 @@ def run_ai_review(
     roles = list(ROLES)
     progress(f"AI review: {ROLES[roles[0]][0]}")
     run(roles[0])  # first call writes the prompt cache for the shared context
-    progress("AI review: " + ", ".join(ROLES[r][0] for r in roles[1:]))
-    with ThreadPoolExecutor(max_workers=len(roles) - 1) as ex:
-        list(ex.map(run, roles[1:]))
+    if provider.parallel_ok:
+        progress("AI review: " + ", ".join(ROLES[r][0] for r in roles[1:]))
+        with ThreadPoolExecutor(max_workers=len(roles) - 1) as ex:
+            list(ex.map(run, roles[1:]))
+    else:  # one GPU: running calls at once is no faster and multiplies memory use
+        for r in roles[1:]:
+            progress(f"AI review: {ROLES[r][0]}")
+            run(r)
 
     ai = [f for r in roles for f in results.get(r, [])]
     for i, f in enumerate(ai, 1):
@@ -329,10 +367,27 @@ def run_ai_review(
                 SENIOR,
                 [Part(text=f"# Project: {project.name}\n\n## Deterministic findings\n{listing or '(none)'}\n\n## AI findings\n{ai_listing or '(none)'}")],
                 SeniorReview,
+                label="Senior reviewer",
             )
             dup = set(sr.duplicate_ai_findings)
             ai = [f for f in ai if f.id not in dup]
-            summary = sr.summary + ("\n\nPriorities:\n" + "\n".join(f"• {p}" for p in sr.top_priorities) if sr.top_priorities else "")
+            summary = _summary(sr.summary, sr.top_priorities)
         except LLMError as e:
             errors.append(f"Senior reviewer: {e}")
     return ai, summary, errors
+
+
+def _summary(text: str, priorities: list[str]) -> str:
+    return text + ("\n\nPriorities:\n" + "\n".join(f"• {p}" for p in priorities) if priorities else "")
+
+
+def _run_fast(provider: Provider, project: Project, pages: list[PageText], context: list[Part], progress) -> tuple[list[Finding], str | None, list[str]]:
+    progress("AI review (fast mode): reviewing drawings")
+    try:
+        out = provider.generate(SYSTEM, context + [Part(text=FAST)], FastReview, label="Combined reviewer")
+    except LLMError as e:
+        return [], None, [f"AI reviewer: {e}"]
+    ai = [_to_finding(f, "combined", project, pages) for f in out.findings]
+    for i, f in enumerate(ai, 1):
+        f.id = f"AI-{i:03d}"
+    return ai, _summary(out.summary, out.top_priorities), []

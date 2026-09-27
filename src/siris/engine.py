@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
@@ -11,7 +12,7 @@ from .config import get_settings
 from .extraction.builder import apply_overrides, build_project
 from .extraction.pdf import read_pages
 from .llm.provider import get_provider
-from .llm.reviewers import run_ai_review
+from .llm.reviewers import review_mode, run_ai_review
 from .llm.vision import vision_extract
 from .model import Project, Review
 from .standards.library import archive_configured, load_profile
@@ -57,10 +58,15 @@ def run_review(review: Review, files: list[tuple[Path, str]], progress: Callable
         ai, summary, errors = run_ai_review(provider, project, findings, profile, rs, paths, pages, progress, settings)
         findings = finalise(findings + ai, rs)
         notes += errors
-        notes.insert(0, f"AI review by {provider.name} ({getattr(provider, 'model', '')}): {len(ai)} findings.")
+        mode = review_mode(provider, settings)
+        total = sum(c.seconds for c in provider.stats)
+        notes.insert(0, f"AI review by {provider.name} ({provider.model}, {mode} mode): {len(ai)} findings in {total:.0f}s.")
+    if provider.stats:
+        notes.append("AI calls: " + "; ".join(c.describe() for c in provider.stats) + ".")
 
     review.project = project
     review.findings = findings
     review.summary = summary
+    review.ai_calls = [asdict(c) for c in provider.stats]
     review.ai_status = " ".join(notes) or ("AI review disabled for this review." if not rs.use_ai else None)
     return review

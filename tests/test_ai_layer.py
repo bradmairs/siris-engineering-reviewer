@@ -2,7 +2,7 @@
 
 from siris.engine import run_review
 from siris.llm import provider as prov
-from siris.llm.reviewers import AIReview, SeniorReview
+from siris.llm.reviewers import AIReview, FastReview, SeniorReview
 from siris.llm.vision import VSheet
 from siris.model import Review, ReviewSettings
 
@@ -16,18 +16,38 @@ def test_strict_schema_is_self_contained():
     assert set(item["required"]) == set(item["properties"])
 
 
+FINDING = {
+    "title": "Headwall detail reference unclear",
+    "subject": "HW1",
+    "severity": "check",
+    "category": "drafting",
+    "summary": "Note 3 refers to a headwall detail on a drawing not in the set.",
+    "evidence": [{"sheet": "C-201", "quote": "REFER DETAIL 7 ON DWG C-501 FOR HEADWALL."}],
+    "reasoning": "r",
+    "requirement": "Engineering judgement",
+    "confidence": "medium",
+    "action": "a",
+}
+
+
 class FakeProvider(prov.Provider):
     name = "fake"
     model = "fake-1"
 
-    def __init__(self):
+    def __init__(self, name="fake", parallel_ok=True):
+        super().__init__()
+        self.name = name
+        self.parallel_ok = parallel_ok
         self.calls = []
 
     def available(self):
         return True
 
-    def generate(self, system, parts, schema):
+    def generate(self, system, parts, schema, label="AI call"):
         self.calls.append((system, parts, schema))
+        self.stats.append(prov.CallStat(label, 1.0, 100, 10))
+        if schema is FastReview:
+            return FastReview(summary="Fast summary.", top_priorities=["ST-001 cover"], findings=[FINDING])
         if schema is AIReview:
             return AIReview.model_validate(
                 {
@@ -55,6 +75,7 @@ class FakeProvider(prov.Provider):
 
 
 def test_ai_review_merges_and_locates(monkeypatch, sample_files):
+    monkeypatch.setenv("SIRIS_AI_MODE", "full")
     fake = FakeProvider()
     monkeypatch.setattr("siris.engine.get_provider", lambda s=None: fake)
     r = run_review(Review(id="ai", created="now", settings=ReviewSettings(use_ai=True)), sample_files)
@@ -80,3 +101,73 @@ def test_ai_skipped_when_unavailable(sample_files):
     r = run_review(Review(id="x", created="now", settings=ReviewSettings(use_ai=True)), sample_files)
     assert all(f.origin == "deterministic" for f in r.findings)
     assert "skipped" in (r.ai_status or "")
+
+
+def test_fast_mode_is_one_call_with_one_image_per_sheet(monkeypatch, sample_files):
+    fake = FakeProvider(name="ollama", parallel_ok=False)  # auto mode -> fast for local models
+    monkeypatch.setattr("siris.engine.get_provider", lambda s=None: fake)
+    r = run_review(Review(id="f", created="now", settings=ReviewSettings(use_ai=True)), sample_files)
+
+    assert [c[2] for c in fake.calls] == [FastReview]
+    images = [p for p in fake.calls[0][1] if p.png]
+    assert len(images) == 2  # two sheets, no zoomed tiles
+    assert [f.id for f in r.findings if f.origin == "ai"] == ["AI-001"]
+    assert r.summary.startswith("Fast summary.")
+    assert "fast mode" in r.ai_status and "Combined reviewer 1s" in r.ai_status
+    assert r.ai_calls[0]["label"] == "Combined reviewer"
+
+
+def test_full_mode_runs_sequentially_on_a_local_gpu(monkeypatch, sample_files):
+    monkeypatch.setenv("SIRIS_AI_MODE", "full")
+    fake = FakeProvider(name="ollama", parallel_ok=False)
+    monkeypatch.setattr("siris.engine.get_provider", lambda s=None: fake)
+    monkeypatch.setattr("siris.llm.reviewers.ThreadPoolExecutor", None)  # would raise if used
+    run_review(Review(id="s", created="now", settings=ReviewSettings(use_ai=True)), sample_files)
+    assert [c[2] for c in fake.calls] == [AIReview, AIReview, AIReview, SeniorReview]
+
+
+def test_ollama_request_and_stats(monkeypatch):
+    import httpx
+
+    from siris.config import get_settings
+
+    seen = {}
+
+    def handler(req):
+        if req.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": []})
+        seen.update(__import__("json").loads(req.content))
+        return httpx.Response(200, json={
+            "message": {"role": "assistant", "content": '{"findings": []}'},
+            "prompt_eval_count": 1234, "eval_count": 56,
+        })
+
+    monkeypatch.setenv("SIRIS_LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("SIRIS_OLLAMA_URL", "http://ollama.test:11434")
+    get_settings.cache_clear()
+    monkeypatch.setattr(prov, "_ollama_transport", httpx.MockTransport(handler))
+    p = prov.get_provider()
+    assert p.available() and p.model == "qwen3.5:9b"
+    out = p.generate("sys", [prov.Part(text="hi"), prov.Part(png=b"png")], AIReview, label="Test call")
+    assert out.findings == []
+    assert seen["model"] == "qwen3.5:9b" and seen["think"] is False
+    assert seen["options"]["num_ctx"] == 16384 and seen["keep_alive"] == "30m"
+    assert seen["messages"][1]["images"] and seen["format"]["type"] == "object"
+    st = p.stats[0]
+    assert (st.label, st.input_tokens, st.output_tokens, st.ok) == ("Test call", 1234, 56, True)
+
+
+def test_ollama_http_error_is_reported(monkeypatch):
+    import httpx
+
+    from siris.config import get_settings
+
+    monkeypatch.setenv("SIRIS_LLM_PROVIDER", "ollama")
+    get_settings.cache_clear()
+    monkeypatch.setattr(prov, "_ollama_transport", httpx.MockTransport(lambda req: httpx.Response(404, text='model "qwen3.5:9b" not found')))
+    p = prov.get_provider()
+    import pytest
+
+    with pytest.raises(prov.LLMError, match="not found"):
+        p.generate("sys", [prov.Part(text="hi")], AIReview)
+    assert p.stats[0].ok is False

@@ -18,6 +18,7 @@ from ..extraction.builder import resolve
 from ..extraction.pdf import render_for_ai
 from ..model import Evidence, Pipe, Project, normalise_id
 from .provider import LLMError, Part, Provider
+from .reviewers import review_mode
 
 log = logging.getLogger(__name__)
 
@@ -62,12 +63,13 @@ def vision_extract(provider: Provider, project: Project, files: list[Path], only
         if sh.kind in ("notes", "details", "cover"):
             continue
         progress(f"Vision extraction: {sh.name}")
-        imgs = render_for_ai(files[sh.file_index], sh.page, settings.ai_image_long_edge_px, settings.ai_tiles)
+        tiles = settings.ai_tiles and review_mode(provider, settings) == "full"
+        imgs = render_for_ai(files[sh.file_index], sh.page, settings.ai_image_long_edge_px, tiles)
         parts: list[Part] = []
         for name, png in imgs:
             parts += [Part(text=f"{name}:"), Part(png=png)]
         try:
-            out = provider.generate("You transcribe engineering drawings accurately.", parts + [Part(text=PROMPT)], VSheet)
+            out = provider.generate("You transcribe engineering drawings accurately.", parts + [Part(text=PROMPT)], VSheet, label=f"Vision extraction {sh.name}")
         except LLMError as e:
             errors.append(f"Vision extraction {sh.name}: {e}")
             continue

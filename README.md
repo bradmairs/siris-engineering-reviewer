@@ -145,12 +145,30 @@ SIRIS_ARCHIVE_API_KEY=<read-scoped key from the Archive's Integrations page>   #
   adaptive thinking, structured outputs and prompt caching of the shared drawing context). **Drawing images and text are
   sent to the API.** Check that this is acceptable for your employer and client before uploading project drawings.
 - `SIRIS_LLM_PROVIDER=ollama` keeps everything on your server. Uncomment the `ollama` service in `docker-compose.yml`
-  and use a vision-capable model. Quality depends heavily on the model.
+  (or point `SIRIS_OLLAMA_URL` at an existing Ollama) and use a vision-capable model. The default is `qwen3.5:9b`,
+  which fits a 12 GB GPU. Quality depends heavily on the model.
 - `SIRIS_LLM_PROVIDER=none` (or untick *AI review*) runs only the deterministic checks.
 
-A review makes 4 model calls (3 specialists + senior) plus 1 per sheet when vision extraction runs. Cost scales with the
-number of sheet images (`SIRIS_AI_MAX_IMAGES`) and the effort level (`SIRIS_ANTHROPIC_EFFORT`). Check your usage dashboard
-after the first few reviews.
+**Review modes (`SIRIS_AI_MODE`).**
+- `full` makes 4 model calls (3 specialists + senior reviewer) and sends each sheet as an overview plus 4 zoomed tiles.
+- `fast` makes 1 combined call that also writes the summary, and sends one image per sheet. It does several times less
+  work.
+- `auto` (the default) uses fast mode for Ollama and full mode for the Anthropic API.
+
+Vision extraction adds 1 call per sheet when it runs.
+
+**Tuning Ollama on a consumer GPU.**
+- Thinking is turned off (`SIRIS_OLLAMA_THINK=false`), because Qwen3-family models otherwise write long reasoning before
+  every answer.
+- Calls run one after another, since a single GPU gains nothing from running them in parallel.
+- The context window is 16k (`SIRIS_OLLAMA_NUM_CTX`), so a ~10B model plus its KV cache fits in 12 GB.
+- Run `ollama ps` during a review to confirm the model shows "100% GPU".
+
+**Timings.** The review status line lists every AI call with its duration and token counts. Use it to see where the time
+goes.
+
+**Cost (Anthropic).** Cost scales with the number of sheet images (`SIRIS_AI_MAX_IMAGES`) and the effort level
+(`SIRIS_ANTHROPIC_EFFORT`). Check your usage dashboard after the first few reviews.
 
 ## Limitations (V1)
 
