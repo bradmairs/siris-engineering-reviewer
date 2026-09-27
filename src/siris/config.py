@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5"
     anthropic_effort: str = "high"
     ollama_url: str = "http://ollama:11434"
-    ollama_model: str = "qwen3.5:8b"
-    # Context window for Ollama. Larger costs VRAM (KV cache); 16k fits an 8B model on a 12 GB card.
+    ollama_model: str = "qwen3.5:9b"
+    # Context window for Ollama. Larger costs VRAM (KV cache); 16k fits a ~10B model on a 12 GB card.
     ollama_num_ctx: int = 16384
     # Qwen3-family models "think" before answering by default, which is slow on consumer GPUs.
     ollama_think: bool = False

@@ -147,10 +147,10 @@ def test_ollama_request_and_stats(monkeypatch):
     get_settings.cache_clear()
     monkeypatch.setattr(prov, "_ollama_transport", httpx.MockTransport(handler))
     p = prov.get_provider()
-    assert p.available() and p.model == "qwen3.5:8b"
+    assert p.available() and p.model == "qwen3.5:9b"
     out = p.generate("sys", [prov.Part(text="hi"), prov.Part(png=b"png")], AIReview, label="Test call")
     assert out.findings == []
-    assert seen["model"] == "qwen3.5:8b" and seen["think"] is False
+    assert seen["model"] == "qwen3.5:9b" and seen["think"] is False
     assert seen["options"]["num_ctx"] == 16384 and seen["keep_alive"] == "30m"
     assert seen["messages"][1]["images"] and seen["format"]["type"] == "object"
     st = p.stats[0]
@@ -164,7 +164,7 @@ def test_ollama_http_error_is_reported(monkeypatch):
 
     monkeypatch.setenv("SIRIS_LLM_PROVIDER", "ollama")
     get_settings.cache_clear()
-    monkeypatch.setattr(prov, "_ollama_transport", httpx.MockTransport(lambda req: httpx.Response(404, text='model "qwen3.5:8b" not found')))
+    monkeypatch.setattr(prov, "_ollama_transport", httpx.MockTransport(lambda req: httpx.Response(404, text='model "qwen3.5:9b" not found')))
     p = prov.get_provider()
     import pytest
 
