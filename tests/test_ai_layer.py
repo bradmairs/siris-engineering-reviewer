@@ -1,5 +1,9 @@
 """The AI layer with a fake provider: schema handling, orchestration, evidence location."""
 
+import json
+
+import pytest
+
 from siris.engine import run_review
 from siris.llm import provider as prov
 from siris.llm.reviewers import AIReview, FastReview, SeniorReview
@@ -14,6 +18,60 @@ def test_strict_schema_is_self_contained():
     item = s["properties"]["findings"]["items"]
     assert item["additionalProperties"] is False
     assert set(item["required"]) == set(item["properties"])
+
+
+def test_strict_schema_keeps_a_field_literally_named_title():
+    """Regression test: a naive filter that strips every "title" key (to drop pydantic's own
+    cosmetic title metadata) also deletes a *field* named "title" from `properties`, since that
+    field's dict entry happens to use the same key. AIFinding.title must survive."""
+    s = prov.strict_schema(AIReview)
+    item = s["properties"]["findings"]["items"]
+    assert "title" in item["properties"]
+    assert item["properties"]["title"]["type"] == "string"
+    assert "title" in item["required"]
+    # Pydantic's own cosmetic title metadata should still be gone (no leftover schema noise).
+    assert "title" not in s
+    assert "title" not in item
+
+
+def test_parse_salvages_findings_around_one_bad_item():
+    """A small local model asked for many findings at once occasionally drops a
+    required field on just one of them. That shouldn't cost every other finding
+    it got right."""
+    good_finding = {**FINDING, "title": "Good finding"}
+    broken_finding = {k: v for k, v in FINDING.items() if k != "title"}  # missing "title"
+    text = json.dumps({"summary": "s", "top_priorities": [], "findings": [good_finding, broken_finding]})
+
+    out = prov._parse(text, FastReview)
+
+    assert [f.title for f in out.findings] == ["Good finding"]
+
+
+def test_parse_raises_when_nothing_can_be_salvaged():
+    text = json.dumps({"summary": "s", "top_priorities": [], "findings": [{"title": "only"}]})  # missing every other field
+
+    with pytest.raises(prov.LLMError, match="does not match the expected schema"):
+        prov._parse(text, FastReview)
+
+
+def test_parse_raises_when_the_problem_isnt_a_finding_item():
+    good_finding = {**FINDING, "title": "Good finding"}
+    text = json.dumps({"top_priorities": [], "findings": [good_finding]})  # "summary" missing, not a findings problem
+
+    with pytest.raises(prov.LLMError, match="does not match the expected schema"):
+        prov._parse(text, FastReview)
+
+
+def test_parse_truncates_a_repetition_loop_past_the_findings_cap():
+    from siris.llm.reviewers import MAX_FINDINGS_PER_CALL
+
+    findings = [{**FINDING, "title": f"Finding {i}"} for i in range(MAX_FINDINGS_PER_CALL + 5)]
+    text = json.dumps({"summary": "s", "top_priorities": [], "findings": findings})
+
+    out = prov._parse(text, FastReview)
+
+    assert len(out.findings) == MAX_FINDINGS_PER_CALL
+    assert out.findings[0].title == "Finding 0"
 
 
 FINDING = {
