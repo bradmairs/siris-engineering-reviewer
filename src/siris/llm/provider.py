@@ -18,9 +18,9 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, TypeVar
+from typing import Any, TypeVar, get_args
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ..config import Settings, get_settings
 
@@ -54,7 +54,13 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
         if isinstance(node, dict):
             if "$ref" in node:
                 return walk(copy.deepcopy(defs[node["$ref"].split("/")[-1]]))
-            node = {k: walk(v) for k, v in node.items() if k not in ("default", "title")}
+            # Drop pydantic's own cosmetic "title" metadata (e.g. {"title": "Subject", "type":
+            # "string"} - always a string value) - but NOT a "title" key inside a `properties`
+            # mapping, which is a field literally named "title" and maps to that field's own
+            # schema (a dict), not a string. Blindly stripping every "title" key here used to
+            # delete `AIFinding.title` from the schema entirely, so the model was never told
+            # that field existed and could never fill it in.
+            node = {k: walk(v) for k, v in node.items() if k != "default" and not (k == "title" and isinstance(v, str))}
             if node.get("type") == "object" and "properties" in node:
                 node["required"] = list(node["properties"].keys())
                 node["additionalProperties"] = False
@@ -241,10 +247,61 @@ class OllamaProvider(Provider):
         return _parse(data["message"]["content"], schema)
 
 
+def _salvage_findings(raw: Any, schema: type[T]) -> T | None:
+    """A small local model asked for many structured findings at once
+    occasionally gets one wrong (e.g. omits a required field), or - worse -
+    gets stuck in a repetition loop past the schema's `max_length` cap.
+    Either way, one bad batch shouldn't cost every finding the model got
+    right: drop items that fail their own validation, then truncate to the
+    cap if it's still too long. If nothing is left, or the failure wasn't
+    actually about `findings`, return None so the caller raises the
+    original error instead."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("findings"), list):
+        return None
+    field = schema.model_fields.get("findings")
+    if field is None:
+        return None
+    args = [a for a in get_args(field.annotation) if isinstance(a, type) and issubclass(a, BaseModel)]
+    if not args:
+        return None
+    item_type = args[0]
+    kept, dropped = [], 0
+    for item in raw["findings"]:
+        try:
+            item_type.model_validate(item)
+        except ValidationError:
+            dropped += 1
+        else:
+            kept.append(item)
+    if not kept:
+        return None
+    if dropped:
+        log.warning("dropped %d malformed finding(s) that failed schema validation; kept %d", dropped, len(kept))
+    try:
+        return schema.model_validate({**raw, "findings": kept})
+    except ValidationError as e:
+        for err in e.errors():
+            if err["type"] == "too_long" and err["loc"] == ("findings",):
+                cap = err["ctx"]["max_length"]
+                log.warning("model produced %d findings, over the cap of %d - truncating", len(kept), cap)
+                try:
+                    return schema.model_validate({**raw, "findings": kept[:cap]})
+                except ValidationError:
+                    return None
+        return None
+
+
 def _parse(text: str, schema: type[T]) -> T:
     try:
-        return schema.model_validate(json.loads(text))
-    except (json.JSONDecodeError, ValueError) as e:
+        raw = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise LLMError(f"AI returned output that does not match the expected schema: {e}") from e
+    try:
+        return schema.model_validate(raw)
+    except ValidationError as e:
+        salvaged = _salvage_findings(raw, schema)
+        if salvaged is not None:
+            return salvaged
         raise LLMError(f"AI returned output that does not match the expected schema: {e}") from e
 
 

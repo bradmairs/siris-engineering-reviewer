@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..config import Settings, get_settings
 from ..extraction.pdf import PageText, render_for_ai
@@ -56,8 +56,15 @@ class AIFinding(BaseModel):
     action: str
 
 
+# A real review rarely has more than a handful of AI findings per call; this is a
+# backstop against a small local model getting stuck in a repetition loop and never
+# converging (observed on qwen3.5 producing 30+ near-duplicate malformed findings) -
+# both a hard stop for the model's own constrained decoding and a validation cap here.
+MAX_FINDINGS_PER_CALL = 25
+
+
 class AIReview(BaseModel):
-    findings: list[AIFinding]
+    findings: list[AIFinding] = Field(max_length=MAX_FINDINGS_PER_CALL)
 
 
 class FastReview(BaseModel):
@@ -65,7 +72,7 @@ class FastReview(BaseModel):
 
     summary: str
     top_priorities: list[str]
-    findings: list[AIFinding]
+    findings: list[AIFinding] = Field(max_length=MAX_FINDINGS_PER_CALL)
 
 
 class SeniorReview(BaseModel):
