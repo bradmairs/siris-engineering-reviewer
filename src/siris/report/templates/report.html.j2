@@ -80,6 +80,24 @@ rule values not yet verified against the source document are marked <span class=
 <p>No findings.</p>
 {% endfor %}
 
+{% if r.comparison %}{% set c = r.comparison %}
+<h2>Changes since {{ c.previous_name }} ({{ c.previous_created[:10] }})</h2>
+<p class="muted">Findings are matched by check and subject; IDs may differ between the two reviews.
+{% for x in c.revisions %}{{ x.item }}: rev {{ x.before or '?' }} → {{ x.after or '?' }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% for heading, items in [("Resolved", c.resolved), ("New", c.new), ("Still open", c.persisting)] %}
+<p><b>{{ heading }} ({{ items|length }})</b></p>
+{% if items %}<ul>{% for f in items %}<li><span class="sev {{ f.severity }}">{{ f.severity }}</span> {{ f.title }} — {{ f.subject }}</li>{% endfor %}</ul>{% endif %}
+{% endfor %}
+{% if c.value_changes %}
+<div class="table-wrap"><table>
+<tr><th>Item</th><th>Value</th><th>Before</th><th>After</th></tr>
+{% for v in c.value_changes %}<tr><td>{{ v.item }}</td><td>{{ v.field }}</td><td>{{ v.before }}</td><td>{{ v.after }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% if c.added %}<p>Added: {{ c.added|join(", ") }}</p>{% endif %}
+{% if c.removed %}<p>Removed: {{ c.removed|join(", ") }}</p>{% endif %}
+{% endif %}
+
 <h2>Extracted design model</h2>
 <p class="muted">What the reviewer understood from the drawings. If something here is wrong, correct the model and re-run.</p>
 <div class="table-wrap"><table>

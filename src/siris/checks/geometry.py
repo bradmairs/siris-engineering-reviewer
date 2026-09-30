@@ -171,13 +171,67 @@ def cover(ctx: Ctx) -> list[Finding]:
                         f"cover = SL − crown = {s.surface_level:.3f} − {crown:.3f} = {cov:.3f} m"
                     ),
                     requirement=rule.requirement(),
-                    reasoning="Cover is checked at the structure using the structure surface level; the surface between structures is not checked. "
+                    reasoning="Cover is checked here at the structure, using the structure surface level. "
                     "If the pipe is not in the assumed location type, set the pipe location override and re-run.",
                     action="Lower the pipe, confirm the cover definition used by the authority, or specify protection (e.g. concrete encasement / higher class) with approval.",
                     confidence=Confidence.high if rule.verified else Confidence.medium,
                 )
             )
+        if f := _cover_between(ctx, p, od, rule):
+            out.append(f)
     return out
+
+
+def _cover_between(ctx: Ctx, p, od: float, rule) -> Finding | None:
+    """Cover at surface levels shown between the structures (long-section surface band).
+
+    The pipe invert at each point is interpolated linearly between the two end inverts.
+    One finding per pipe, at the point with the least cover.
+    """
+    if not p.surface_points or p.us_invert is None or p.ds_invert is None:
+        return None
+    a, b = ctx.net.structures.get(p.from_id or ""), ctx.net.structures.get(p.to_id or "")
+    span = abs(b.chainage - a.chainage) if a and b and a.chainage is not None and b.chainage is not None else p.length_m
+    if not span:
+        return None
+    min_cover = float(rule.value)
+    wall = (od - p.diameter_mm) / 2000.0
+    rows, worst = [], None
+    for pt in p.surface_points:
+        inv = p.us_invert - (p.us_invert - p.ds_invert) * min(pt.dist_m / span, 1.0)
+        crown = inv + p.diameter_mm / 1000.0 + wall
+        cov = pt.level - crown
+        if cov < min_cover:
+            rows.append((pt, inv, crown, cov))
+            if worst is None or cov < worst[3]:
+                worst = (pt, inv, crown, cov)
+    if worst is None:
+        return None
+    pt, inv, crown, cov = worst
+    short = min_cover - cov
+    where = f"{pt.dist_m:.1f} m downstream of {a.label if a else p.from_id}"
+    others = f" ({len(rows)} of {len(p.surface_points)} surface points along the pipe are below minimum)" if len(rows) > 1 else ""
+    return Finding(
+        check="standards.cover",
+        category="standards",
+        severity=Severity.critical if short > 0.15 else Severity.major,
+        title="Insufficient cover between structures",
+        subject=f"{subject_pipe(p, ctx.net)} (along pipe)",
+        summary=f"DN{p.diameter_mm} {p.material or ''} has {cov * 1000:.0f} mm cover {where}; "
+        f"{p.location.replace('_', ' ')} minimum is {min_cover * 1000:.0f} mm{others}.",
+        evidence=[e for e in [pt.evidence] if e] + pipe_evidence(p, "us_invert", "ds_invert"),
+        values={"surface level": pt.level, "distance from upstream (m)": pt.dist_m, "interpolated invert": round(inv, 3), "DN (mm)": p.diameter_mm, "OD used (mm)": od},
+        calculation=(
+            f"invert at {pt.dist_m:.1f} m = {p.us_invert:.3f} − ({p.us_invert:.3f} − {p.ds_invert:.3f}) × {pt.dist_m:.1f}/{span:.1f} = {inv:.3f}\n"
+            f"crown (outside) = {inv:.3f} + {p.diameter_mm / 1000:.3f} + {wall:.3f} = {crown:.3f}\n"
+            f"cover = SL − crown = {pt.level:.3f} − {crown:.3f} = {cov:.3f} m"
+        ),
+        requirement=rule.requirement(),
+        reasoning="The surface level comes from the long-section finished surface band between the structures. "
+        "The invert is assumed to grade uniformly between the structure inverts.",
+        action="Lower the pipe through the low point, adjust the finished surface, or specify protection with approval.",
+        confidence=Confidence.high if rule.verified else Confidence.medium,
+    )
 
 
 @check("standards.min_diameter")

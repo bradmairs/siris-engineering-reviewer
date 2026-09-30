@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from .checks import finalise, run_checks
+from .compare import carry_dispositions, compare
 from .config import get_settings
 from .extraction.builder import apply_overrides, build_project
 from .extraction.pdf import read_pages
@@ -20,9 +21,17 @@ from .standards.library import archive_configured, load_profile
 log = logging.getLogger(__name__)
 
 
-def run_review(review: Review, files: list[tuple[Path, str]], progress: Callable[[str], None] = lambda m: None, manual_model: Project | None = None) -> Review:
+def run_review(
+    review: Review,
+    files: list[tuple[Path, str]],
+    progress: Callable[[str], None] = lambda m: None,
+    manual_model: Project | None = None,
+    previous: Review | None = None,
+) -> Review:
+    """Run a review. `previous` is an earlier review of the same design to compare against."""
     settings = get_settings()
     rs = review.settings
+    carried = carry_dispositions(previous, review) if previous else 0
     profile = load_profile(rs.profile)
     paths = [p for p, _ in files]
 
@@ -68,5 +77,10 @@ def run_review(review: Review, files: list[tuple[Path, str]], progress: Callable
     review.findings = findings
     review.summary = summary
     review.ai_calls = [asdict(c) for c in provider.stats]
+    review.comparison = None
+    if previous:
+        cmp = compare(previous, review)
+        review.comparison = cmp.model_dump()
+        notes.append(cmp.headline() + (f" {carried} accept/dismiss decisions carried over." if carried else ""))
     review.ai_status = " ".join(notes) or ("AI review disabled for this review." if not rs.use_ai else None)
     return review

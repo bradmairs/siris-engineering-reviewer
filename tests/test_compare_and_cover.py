@@ -1,0 +1,92 @@
+"""Cover between structures, and comparing a review with an earlier revision."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from siris.api import app
+from siris.engine import run_review
+from siris.model import Review, ReviewSettings
+from siris.report.html import render_html
+from siris.sample import make_sample_set
+
+
+@pytest.fixture(scope="module")
+def rev_c(tmp_path_factory):
+    return [(p, p.name) for p in make_sample_set(tmp_path_factory.mktemp("rev_c"), "C")]
+
+
+def _review(files, **settings):
+    return run_review(Review(id="r", created="2026-01-01T00:00:00", settings=ReviewSettings(use_ai=False, **settings)), files)
+
+
+def test_cover_between_structures(sample_files):
+    r = _review(sample_files)
+    p = next(p for p in r.project.network.pipes if p.id == "SWP1-SWP2")
+    assert [(s.dist_m, s.level) for s in p.surface_points] == [(25.0, 104.70)]
+    assert p.surface_points[0].evidence.bbox is not None
+    f = next(f for f in r.findings if f.check == "standards.cover" and "along pipe" in f.subject)
+    assert "SWP1 → SWP2" in f.subject and "240 mm" in f.summary and f.severity.value == "critical"
+    assert "104.050" in f.calculation  # interpolated invert 25 m along a 45 m pipe
+    # the CH 75 surface point over SWP2->SWP3 has plenty of cover
+    assert not any("along pipe" in f.subject and "SWP2 → SWP3" in f.subject for f in r.findings)
+
+
+def test_compare_revisions(sample_files, rev_c):
+    rev_b = _review(sample_files)
+    rev_b.id = "aaaaaaaaaaaa"
+    cur = run_review(Review(id="c", created="now", settings=ReviewSettings(use_ai=False)), rev_c, previous=rev_b)
+    c = cur.comparison
+    resolved = {(f["title"], f["subject"]) for f in c["resolved"]}
+    assert resolved == {
+        ("Pipe diameter differs between sheets", "Pipe SWP4 → HW1"),
+        ("Outlet invert level differs between sheets", "SWP3"),
+        ("Stated grade does not match invert levels", "Pipe SWP2 → SWP3"),
+        ("Pipe grade differs between sheets", "Pipe SWP2 → SWP3"),
+    }
+    assert c["new"] == []
+    assert len(c["persisting"]) == len([f for f in rev_b.findings]) - 4
+    assert c["value_changes"] == [{"item": "Pipe SWP2-SWP3", "field": "grade (stated)", "before": 0.6, "after": 0.8}]
+    assert {(x["item"], x["before"], x["after"]) for x in c["revisions"]} == {("C-201", "B", "C"), ("C-301", "B", "C")}
+    assert "4 findings resolved" in cur.ai_status
+    assert "Changes since" in render_html(cur)
+
+
+def test_dismissals_carry_over_to_next_revision(sample_files, rev_c):
+    rev_b = _review(sample_files)
+    target = next(f for f in rev_b.findings if f.check == "drafting.references")
+    rev_b.settings.dispositions[target.fingerprint] = {"status": "dismissed", "note": "on standard drawing"}
+    cur = run_review(Review(id="c", created="now", settings=ReviewSettings(use_ai=False)), rev_c, previous=rev_b)
+    f = next(f for f in cur.findings if f.fingerprint == target.fingerprint)
+    assert f.disposition == "dismissed" and f.disposition_note == "on standard drawing"
+    assert "1 accept/dismiss decisions carried over" in cur.ai_status
+
+
+def _wait(client, rid):
+    import time
+
+    for _ in range(150):
+        r = client.get(f"/api/reviews/{rid}").json()
+        if r["status"] in ("done", "error"):
+            return r
+        time.sleep(0.2)
+    raise TimeoutError
+
+
+def test_api_compare(sample_files, rev_c):
+    client = TestClient(app)
+
+    def upload(files, **data):
+        payload = [("files", (n, p.read_bytes(), "application/pdf")) for p, n in files]
+        return client.post("/api/reviews", data={"name": "x", "use_ai": "false", **data}, files=payload)
+
+    first = upload(sample_files).json()["id"]
+    assert _wait(client, first)["comparison"] is None
+    assert upload(rev_c, compare_to="ffffffffffff").status_code == 400
+    second = upload(rev_c, compare_to=first).json()["id"]
+    r = _wait(client, second)
+    assert r["status"] == "done" and len(r["comparison"]["resolved"]) == 4
+    assert r["settings"]["compare_to"] == first
+    # clearing the comparison on re-run
+    assert client.post(f"/api/reviews/{second}/rerun", json={"compare_to": ""}).status_code == 200
+    assert _wait(client, second)["comparison"] is None
+    assert client.post(f"/api/reviews/{second}/rerun", json={"compare_to": second}).status_code == 400

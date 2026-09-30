@@ -23,7 +23,8 @@ def _review(args) -> int:
     rs = ReviewSettings(profile=args.profile, use_ai=not args.no_ai, use_vision_extraction=args.vision, context_notes=args.note or [])
     review = Review(id="cli", created=datetime.now(timezone.utc).isoformat(timespec="seconds"), settings=rs)
     review.project.name = args.name
-    run_review(review, files, progress=lambda m: print(f"… {m}", file=sys.stderr))
+    previous = Review.model_validate_json(Path(args.compare).read_text()) if args.compare else None
+    run_review(review, files, progress=lambda m: print(f"… {m}", file=sys.stderr), previous=previous)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -44,7 +45,7 @@ def _review(args) -> int:
 def _demo(args) -> int:
     from .sample import make_sample_set
 
-    for p in make_sample_set(Path(args.out)):
+    for p in make_sample_set(Path(args.out), args.revision):
         print(p)
     return 0
 
@@ -77,10 +78,12 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--no-ai", action="store_true", help="deterministic checks only")
     r.add_argument("--vision", action="store_true", help="also read every sheet with the vision model")
     r.add_argument("--note", action="append", help="context note for the AI reviewers (repeatable)")
+    r.add_argument("--compare", metavar="REVIEW_JSON", help="review.json of an earlier revision to compare against")
     r.set_defaults(fn=_review)
 
     d = sub.add_parser("demo", help="write a sample drawing set with planted errors")
     d.add_argument("--out", default="sample")
+    d.add_argument("--revision", default="B", choices=["B", "C"], help="C = next issue with three errors fixed (try review comparison)")
     d.set_defaults(fn=_demo)
 
     p = sub.add_parser("profiles", help="list standards profiles")

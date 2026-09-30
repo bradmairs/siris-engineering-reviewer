@@ -54,6 +54,8 @@ async function showNew() {
   sel.innerHTML = state.profiles.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.source === "archive" ? " (Archive)" : ""}</option>`).join("");
   const desc = () => { $("#profile-desc").textContent = state.profiles.find((p) => p.id === sel.value)?.description || ""; };
   sel.onchange = desc; desc();
+  const done = (await api("/api/reviews")).filter((r) => r.status === "done");
+  $("#compare-select").innerHTML += done.map((r) => `<option value="${esc(r.id)}">${esc(r.name)} · ${esc(r.created.slice(0, 10))}</option>`).join("");
 
   const drop = $("#drop"), input = drop.querySelector("input");
   const showFiles = () => { $("#file-names").innerHTML = [...input.files].map((f) => `<li>${esc(f.name)}</li>`).join(""); };
@@ -70,6 +72,7 @@ async function showNew() {
     fd.append("notes", f.notes.value);
     fd.append("use_ai", f.use_ai.checked);
     fd.append("use_vision", f.use_vision.checked);
+    fd.append("compare_to", f.compare_to.value);
     for (const file of input.files) fd.append("files", file);
     const btn = f.querySelector("button"); btn.disabled = true; btn.textContent = "Uploading…";
     try {
@@ -118,7 +121,7 @@ function renderReview() {
       ${r.summary ? `<div class="summary">${esc(r.summary)}</div>` : ""}
       ${r.ai_status ? `<p class="muted small">${esc(r.ai_status)}</p>` : ""}` : ""}
     <div class="tabs">
-      ${[["findings", "Findings"], ["model", "Design model"], ["settings", "Settings & context"]].map(([k, l]) =>
+      ${[["findings", "Findings"], ...(r.comparison ? [["changes", "Changes"]] : []), ["model", "Design model"], ["settings", "Settings & context"]].map(([k, l]) =>
         `<button data-tab="${k}" class="${state.tab === k ? "active" : ""}">${l}</button>`).join("")}
     </div>
     <div id="tab"></div>`;
@@ -132,7 +135,8 @@ function renderReview() {
     const k = c.dataset.sev; state.filter.has(k) ? state.filter.delete(k) : state.filter.add(k); renderReview();
   });
   document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { state.tab = b.dataset.tab; renderReview(); });
-  ({ findings: renderFindings, model: renderModel, settings: renderSettings })[state.tab]();
+  if (state.tab === "changes" && !r.comparison) state.tab = "findings";
+  ({ findings: renderFindings, changes: renderChanges, model: renderModel, settings: renderSettings })[state.tab]();
 }
 
 function profileName(id) { return state.profiles.find((p) => p.id === id)?.name || id; }
@@ -305,6 +309,30 @@ function renderModel() {
 }
 
 // ---------------------------------------------------------------- settings tab
+// ---------------------------------------------------------------- changes tab
+function renderChanges() {
+  const c = state.review.comparison;
+  const list = (items, empty) => items.length
+    ? `<ul class="plain">${items.map((f) => `<li><span class="sev ${f.severity}">${f.severity}</span> <b>${esc(f.title)}</b> <span class="muted">— ${esc(f.subject)}</span><div class="small muted">${esc(f.summary)}</div></li>`).join("")}</ul>`
+    : `<p class="muted small">${empty}</p>`;
+  const fmtv = (v) => (v === null || v === undefined ? "—" : typeof v === "number" ? String(Math.round(v * 1000) / 1000) : esc(v));
+  $("#tab").innerHTML = `
+    <div class="card"><p>Compared with <a href="#/review/${esc(c.previous_id)}">${esc(c.previous_name)}</a>
+      <span class="muted small">(${esc(c.previous_created.slice(0, 16).replace("T", " "))})</span>.
+      Findings are matched by check and subject, so IDs may differ between the two reviews.</p>
+      ${c.revisions.length ? `<p class="small">${c.revisions.map((x) => `${esc(x.item)}: rev ${esc(x.before ?? "?")} → <b>${esc(x.after ?? "?")}</b>`).join(" · ")}</p>` : ""}</div>
+    <div class="card"><h2>Resolved (${c.resolved.length})</h2>${list(c.resolved, "Nothing from the earlier review has been resolved.")}</div>
+    <div class="card"><h2>New (${c.new.length})</h2>${list(c.new, "No new findings.")}</div>
+    <div class="card"><h2>Still open (${c.persisting.length})</h2>${list(c.persisting, "None.")}</div>
+    <div class="card table-wrap"><h2>Design values changed (${c.value_changes.length})</h2>
+      ${c.value_changes.length ? `<table><tr><th>Item</th><th>Value</th><th>Before</th><th>After</th></tr>
+        ${c.value_changes.map((v) => `<tr><td>${esc(v.item)}</td><td>${esc(v.field)}</td><td>${fmtv(v.before)}</td><td>${fmtv(v.after)}</td></tr>`).join("")}</table>`
+        : `<p class="muted small">No extracted design values changed.</p>`}
+      ${c.added.length ? `<p class="small">Added: ${c.added.map(esc).join(", ")}</p>` : ""}
+      ${c.removed.length ? `<p class="small">Removed: ${c.removed.map(esc).join(", ")}</p>` : ""}
+    </div>`;
+}
+
 function renderSettings() {
   const s = state.review.settings;
   $("#tab").innerHTML = `
@@ -316,6 +344,7 @@ function renderSettings() {
         <label class="check"><input type="checkbox" id="s-ai" ${s.use_ai ? "checked" : ""}> AI review</label>
         <label class="check"><input type="checkbox" id="s-vision" ${s.use_vision_extraction ? "checked" : ""}> Vision extraction on every sheet</label>
       </div>
+      <label>Compare with an earlier review <select id="s-compare"><option value="">— none —</option></select></label>
       <p class="muted small">${Object.keys(s.dispositions).length} saved finding disposition(s) will be re-applied on re-run.</p>
       <button class="btn primary" id="s-save">Save & re-run</button>
     </div>`;
@@ -324,6 +353,13 @@ function renderSettings() {
     context_notes: $("#s-notes").value.split("\n").map((x) => x.trim()).filter(Boolean),
     use_ai: $("#s-ai").checked,
     use_vision_extraction: $("#s-vision").checked,
+    // only once the list has loaded, so saving early doesn't clear an existing comparison
+    ...($("#s-compare").dataset.loaded ? { compare_to: $("#s-compare").value } : {}),
+  });
+  api("/api/reviews").then((all) => {
+    $("#s-compare").dataset.loaded = "1";
+    $("#s-compare").innerHTML += all.filter((r) => r.status === "done" && r.id !== state.review.id)
+      .map((r) => `<option value="${esc(r.id)}" ${r.id === s.compare_to ? "selected" : ""}>${esc(r.name)} · ${esc(r.created.slice(0, 10))}</option>`).join("");
   });
 }
 
