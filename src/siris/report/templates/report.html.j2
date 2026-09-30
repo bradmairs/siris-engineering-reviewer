@@ -101,9 +101,9 @@ rule values not yet verified against the source document are marked <span class=
 <h2>Extracted design model</h2>
 <p class="muted">What the reviewer understood from the drawings. If something here is wrong, correct the model and re-run.</p>
 <div class="table-wrap"><table>
-<tr><th>Structure</th><th>Type</th><th>Status</th><th>Surface</th><th>IL in</th><th>IL out</th><th>Depth (stated)</th><th>Chainage</th></tr>
+<tr><th>Structure</th><th>Type</th><th>Status</th><th>Surface</th><th>IL in</th><th>IL out</th><th>Depth (stated)</th><th>Chainage</th><th>HGL</th></tr>
 {% for s in r.project.network.structures.values() %}
-<tr><td>{{ s.label }}</td><td>{{ s.kind }}</td><td>{{ s.status.value }}</td><td>{{ fmt(s.surface_level) }}</td><td>{{ fmt(s.invert_in) }}</td><td>{{ fmt(s.invert_out) }}</td><td>{{ fmt(s.depth, 2) }}</td><td>{{ fmt(s.chainage, 2) }}</td></tr>
+<tr><td>{{ s.label }}</td><td>{{ s.kind }}</td><td>{{ s.status.value }}</td><td>{{ fmt(s.surface_level) }}</td><td>{{ fmt(s.invert_in) }}</td><td>{{ fmt(s.invert_out) }}</td><td>{{ fmt(s.depth, 2) }}</td><td>{{ fmt(s.chainage, 2) }}</td><td>{{ fmt(s.hgl) }}</td></tr>
 {% endfor %}
 </table></div>
 <br>

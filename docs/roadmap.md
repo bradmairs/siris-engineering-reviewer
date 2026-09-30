@@ -17,7 +17,7 @@
 - [ ] Read the vector linework on the plan to get true pit positions, pipe geometry and service crossings
       (lets the plan-only pipe association and crossing checks stop relying on label positions)
 - [x] Surface levels along the pipe (from the long-section surface band) so cover is checked between structures too
-- [ ] HGL / pit-loss check (Missouri charts or a standard loss-coefficient method) and freeboard
+- [x] HGL / freeboard screening check (standard loss-coefficient method); Missouri-chart pit losses still to do
 - [ ] Pipe class vs cover/loading check (AS/NZS 3725 installation tables)
 - [x] Previous-review comparison: "what changed since rev A, and were the findings fixed?"
 

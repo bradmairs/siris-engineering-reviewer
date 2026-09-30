@@ -281,8 +281,8 @@ function renderModel() {
       }).join("")}
     </table></div>
     <div class="card table-wrap"><h2>Structures</h2><table>
-      <tr><th>Structure</th><th>Type</th><th>Status</th><th>Surface</th><th>IL in</th><th>IL out</th><th>Depth stated</th><th>Chainage</th></tr>
-      ${structs.map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.kind)}</td><td>${esc(s.status)}</td><td>${fmt(s.surface_level)}</td><td>${fmt(s.invert_in)}</td><td>${fmt(s.invert_out)}</td><td>${fmt(s.depth, 2)}</td><td>${fmt(s.chainage, 2)}</td></tr>`).join("")}
+      <tr><th>Structure</th><th>Type</th><th>Status</th><th>Surface</th><th>IL in</th><th>IL out</th><th>Depth stated</th><th>Chainage</th><th>HGL</th></tr>
+      ${structs.map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.kind)}</td><td>${esc(s.status)}</td><td>${fmt(s.surface_level)}</td><td>${fmt(s.invert_in)}</td><td>${fmt(s.invert_out)}</td><td>${fmt(s.depth, 2)}</td><td>${fmt(s.chainage, 2)}</td><td>${fmt(s.hgl)}</td></tr>`).join("")}
     </table></div>
     ${r.project.extraction_warnings.length ? `<div class="card"><h2>Extraction warnings</h2><ul>${r.project.extraction_warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
     <div class="card table-wrap"><h2>Sheets</h2><table><tr><th>Drawing</th><th>Title</th><th>Rev</th><th>Type</th><th>File</th></tr>

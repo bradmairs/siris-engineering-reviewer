@@ -175,3 +175,126 @@ def excess_depth(ctx: Ctx) -> list[Finding]:
                 )
             )
     return out
+
+
+G = 9.81
+
+
+@check("hydraulic.hgl")
+def hgl(ctx: Ctx) -> list[Finding]:
+    """Hydraulic grade line (standard backwater method, screening level).
+
+    Starting at each outfall with the tailwater at the outlet pipe obvert (or a set design
+    tailwater, whichever is higher), work upstream:
+      pipe friction   hf = Sf x L, Sf = (Q n / (A R^(2/3)))^2         (full-pipe Manning)
+      pipe upstream   HGL = max(HGL at downstream structure + hf, upstream obvert)
+      structure loss  water level = pipe-upstream HGL + k x V^2/2g of its outlet pipe
+    then compare each structure's water level with its surface level (freeboard).
+    Needs design flows on every pipe from the structure down to the outfall.
+    """
+    net = ctx.net
+    kmap = ctx.val("hgl.pit_loss_k", {}) or {}
+    fb_rule = ctx.rule("hgl.min_freeboard_m")
+    tw_value = ctx.val("hgl.tailwater", "obvert")
+    levels: dict[str, float] = {}
+    steps: dict[str, str] = {}
+    for o in (s for s in net.structures.values() if s.is_outfall):
+        obverts = [p.ds_invert + p.diameter_mm / 1000 for p in net.incoming(o.id) if p.ds_invert is not None and p.diameter_mm]
+        if not obverts:
+            continue
+        tw = max(obverts)
+        tw_note = "outlet obvert"
+        if isinstance(tw_value, (int, float)) and float(tw_value) > tw:
+            tw, tw_note = float(tw_value), "design tailwater"
+        levels[o.id] = tw
+        steps[o.id] = f"{o.label}: tailwater = {tw_note} = {tw:.3f}"
+        stack = [o.id]
+        while stack:
+            sid = stack.pop()
+            for p in net.incoming(sid):
+                us = net.structures.get(p.from_id or "")
+                if us is None or us.id in levels:
+                    continue
+                if not (p.design_flow_m3s and p.diameter_mm and p.length_m and p.us_invert is not None):
+                    continue  # no flow / geometry: this branch can't be computed further upstream
+                d = p.diameter_mm / 1000
+                area, r = math.pi * d * d / 4, d / 4
+                n = _n(ctx, p)
+                sf = (p.design_flow_m3s * n / (area * r ** (2 / 3))) ** 2
+                hf = sf * p.length_m
+                pipe_us = max(levels[sid] + hf, p.us_invert + d)
+                v = p.design_flow_m3s / area
+                hv = v * v / (2 * G)
+                n_in = len(net.incoming(us.id))
+                kind = "head" if n_in == 0 else "junction" if n_in > 1 else "through"
+                k = float(kmap.get(kind, 1.0))
+                wl = pipe_us + k * hv
+                levels[us.id] = wl
+                steps[us.id] = (
+                    f"{p.id}: Q = {p.design_flow_m3s * 1000:.0f} L/s, DN{p.diameter_mm}, n = {n}, L = {p.length_m:.1f} m\n"
+                    f"  Sf = (Qn / (A R^2/3))² = {sf * 100:.3f}%, hf = Sf × L = {hf:.3f} m\n"
+                    f"  HGL at {us.label} end of pipe = max({levels[sid]:.3f} + {hf:.3f}, obvert {p.us_invert + d:.3f}) = {pipe_us:.3f}\n"
+                    f"  {us.label} ({kind}): k = {k}, V = {v:.2f} m/s, k·V²/2g = {k * hv:.3f} m → water level {wl:.3f}"
+                )
+                stack.append(us.id)
+
+    out: list[Finding] = []
+    min_fb = float(fb_rule.value) if fb_rule else 0.0
+    for sid, wl in levels.items():
+        s = net.structures[sid]
+        s.hgl = round(wl, 3)
+        if s.is_outfall or s.kind in ("headwall", "endwall", "outfall") or s.surface_level is None or s.status == Status.existing:
+            continue
+        fb = s.surface_level - wl
+        if fb >= min_fb:
+            continue
+        above = fb < 0
+        out.append(
+            Finding(
+                check="hydraulic.hgl",
+                category="hydraulic",
+                severity=Severity.critical if above else Severity.major,
+                title="HGL above surface level" if above else "Insufficient freeboard to HGL",
+                subject=s.label,
+                summary=(
+                    f"Design-event water level {wl:.3f} is {abs(fb) * 1000:.0f} mm above the surface level {s.surface_level:.3f} at {s.label} — the structure would surcharge."
+                    if above
+                    else f"Design-event water level {wl:.3f} leaves {fb * 1000:.0f} mm freeboard to the surface level {s.surface_level:.3f} at {s.label}; minimum is {min_fb * 1000:.0f} mm."
+                ),
+                evidence=[e for e in s.evidence_for("surface_level")[:1]] + [e for p in net.outgoing(sid) for e in pipe_evidence(p, "design_flow_m3s")[:1]],
+                values={"surface level": s.surface_level, "water level": round(wl, 3), "freeboard (m)": round(fb, 3)},
+                calculation=_chain(sid, net, steps) + f"\nfreeboard = {s.surface_level:.3f} − {wl:.3f} = {fb:.3f} m",
+                requirement=fb_rule.requirement() if fb_rule else None,
+                reasoning="Screening HGL by the standard backwater method with full-pipe friction and simple pit-loss "
+                "coefficients (see the standards profile). It does not replace the project's HGL analysis (e.g. with "
+                "Missouri-chart pit losses and the design tailwater).",
+                action="Increase pipe sizes / grades downstream, lower the HGL at the outfall, or raise the surface; confirm with the design HGL analysis.",
+                confidence=Confidence.medium,
+            )
+        )
+    missing = [s.label for s in net.structures.values() if s.id not in levels and (net.incoming(s.id) or net.outgoing(s.id)) and s.status != Status.existing]
+    if levels and missing:
+        out.append(
+            Finding(
+                check="hydraulic.hgl",
+                category="hydraulic",
+                severity=Severity.info,
+                title="HGL not computed for some structures",
+                subject="HGL",
+                summary=f"No HGL for {', '.join(missing)}: a pipe between them and the outfall has no design flow (or length / invert).",
+                action="Add design flows in the Design model tab (or show them on the long section) and re-run.",
+                confidence=Confidence.high,
+            )
+        )
+    return out
+
+
+def _chain(sid: str, net, steps: dict[str, str]) -> str:
+    """The calculation lines from the outfall up to this structure, in order."""
+    lines, cur, seen = [], sid, set()
+    while cur and cur not in seen:
+        seen.add(cur)
+        lines.append(steps.get(cur, ""))
+        outs = net.outgoing(cur)
+        cur = outs[0].to_id if outs else None
+    return "\n".join(reversed([ln for ln in lines if ln]))

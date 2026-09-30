@@ -18,6 +18,7 @@ Planted issues (what a correct review should find):
   * SWP6→SWP3 at 0.25% (below min grade, velocity below self-cleansing)
   * SWP1→SWP2 DN375 only ~29% utilised (possible optimisation)
   * SWP6 head of line ~1.6 m deeper than needed (possible optimisation)
+  * Design flows surcharge SWP3 (HGL ~166 mm above surface) and leave SWP2 ~120 mm freeboard (< 150 mm)
   * Finished surface dips to 104.70 at CH 25 on Line A: only ~240 mm cover over SWP1->SWP2
     between the pits (CH 75 surface point is fine)
   * Plan note refers to DETAIL 3 (not in set) and DETAIL 7 on DWG C-501 (not uploaded)
