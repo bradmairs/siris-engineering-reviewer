@@ -18,6 +18,8 @@ Planted issues (what a correct review should find):
   * SWP6→SWP3 at 0.25% (below min grade, velocity below self-cleansing)
   * SWP1→SWP2 DN375 only ~29% utilised (possible optimisation)
   * SWP6 head of line ~1.6 m deeper than needed (possible optimisation)
+  * Finished surface dips to 104.70 at CH 25 on Line A: only ~240 mm cover over SWP1->SWP2
+    between the pits (CH 75 surface point is fine)
   * Plan note refers to DETAIL 3 (not in set) and DETAIL 7 on DWG C-501 (not uploaded)
 """
 
@@ -60,7 +62,9 @@ PLAN_PIPES = [
 ]
 
 
-def make_plan(path: Path) -> None:
+def make_plan(path: Path, rev: str = "B", pits=None, pipes=None) -> None:
+    PLAN_PITS = pits or globals()["PLAN_PITS"]  # noqa: N806
+    PLAN_PIPES = pipes or globals()["PLAN_PIPES"]  # noqa: N806
     doc = fitz.open()
     page = doc.new_page(width=A3[0], height=A3[1])
     for a, b, text in PLAN_PIPES:
@@ -88,7 +92,7 @@ def make_plan(path: Path) -> None:
     ]
     for i, n in enumerate(notes):
         page.insert_text((860, 80 + i * 12), n, fontsize=7)
-    _title_block(page, "STORMWATER DRAINAGE PLAN", "C-201", "B")
+    _title_block(page, "STORMWATER DRAINAGE PLAN", "C-201", rev)
     doc.save(path)
 
 
@@ -115,7 +119,11 @@ LINE_B_PIPES = [("DN300 RCP CL2 Q=40 L/s", "0.25%", "40.0")]
 BANDS = ["PIPE DETAILS", "GRADE", "LENGTH", "FINISHED SURFACE LEVEL", "INVERT LEVEL", "DEPTH TO INVERT", "CHAINAGE"]
 
 
-def _long_section(page: fitz.Page, top: float, name: str, stations, pipes) -> None:
+# Finished surface printed between structures: (chainage, level)
+LINE_A_SURFACE = [(25.0, 104.70), (75.0, 105.10)]  # ch 25 is a dip over SWP1->SWP2 (~240 mm cover)
+
+
+def _long_section(page: fitz.Page, top: float, name: str, stations, pipes, surface=()) -> None:
     x_of = lambda ch: 200 + ch * 3.5  # noqa: E731
     band_top = top + 190
     row = 22
@@ -146,6 +154,11 @@ def _long_section(page: fitz.Page, top: float, name: str, stations, pipes) -> No
             page.insert_text((x + 8, ys["INVERT LEVEL"] + 4), f"{ils[1]:.2f}", fontsize=5, rotate=90)
         page.insert_text((x + 3, ys["DEPTH TO INVERT"] + 4), depth, fontsize=5, rotate=90)
         page.insert_text((x + 3, ys["CHAINAGE"] + 4), f"{ch:.2f}", fontsize=5, rotate=90)
+    for ch, sl in surface:
+        x = x_of(ch)
+        ys = {label: band_top + j * row for j, label in enumerate(BANDS)}
+        page.insert_text((x + 3, ys["FINISHED SURFACE LEVEL"] + 4), f"{sl:.2f}", fontsize=5, rotate=90)
+        page.insert_text((x + 3, ys["CHAINAGE"] + 4), f"{ch:.2f}", fontsize=5, rotate=90)
     for (a, b), (desc, grade, length) in zip(zip(stations, stations[1:]), pipes):
         mx = (x_of(a[1]) + x_of(b[1])) / 2
         ys = {label: band_top + j * row for j, label in enumerate(BANDS)}
@@ -154,25 +167,40 @@ def _long_section(page: fitz.Page, top: float, name: str, stations, pipes) -> No
         page.insert_text((mx - 8, ys["LENGTH"]), length, fontsize=5)
 
 
-def make_long_sections(path: Path) -> None:
+def make_long_sections(path: Path, rev: str = "B", line_a_pipes=None) -> None:
     doc = fitz.open()
     page = doc.new_page(width=A3[0], height=A3[1])
-    _long_section(page, 20, "LONG SECTION - LINE A", LINE_A, LINE_A_PIPES)
+    _long_section(page, 20, "LONG SECTION - LINE A", LINE_A, line_a_pipes or LINE_A_PIPES, LINE_A_SURFACE)
     _long_section(page, 400, "LONG SECTION - LINE B", LINE_B, LINE_B_PIPES)
-    _title_block(page, "STORMWATER LONG SECTIONS", "C-301", "B")
+    _title_block(page, "STORMWATER LONG SECTIONS", "C-301", rev)
     doc.save(path)
 
 
-def make_sample_set(out_dir: Path) -> list[Path]:
+def make_sample_set(out_dir: Path, revision: str = "B") -> list[Path]:
+    """Revision "B" has every planted issue. Revision "C" is the designer's next issue with
+    three of them fixed (for trying out review comparison):
+      * SWP3 plan IL corrected to 103.25 (matches the long section)
+      * SWP4->HW1 plan label corrected to DN525
+      * SWP2->SWP3 long-section grade label corrected to 0.80%
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     plan, ls = out_dir / "C-201 Drainage Plan.pdf", out_dir / "C-301 Long Sections.pdf"
-    make_plan(plan)
-    make_long_sections(ls)
+    if revision == "B":
+        make_plan(plan)
+        make_long_sections(ls)
+    elif revision == "C":
+        pits = {**PLAN_PITS, "SWP3": (500, 300, "SL 104.90", "IL 103.25")}
+        pipes = [(a, b, "DN525 RCP CL3 @ 0.50%" if (a, b) == ("SWP4", "HW1") else t) for a, b, t in PLAN_PIPES]
+        ls_pipes = [(d, "0.80%" if d.startswith("DN450") else g, ln) for d, g, ln in LINE_A_PIPES]
+        make_plan(plan, "C", pits, pipes)
+        make_long_sections(ls, "C", ls_pipes)
+    else:
+        raise ValueError(f"unknown sample revision {revision!r} (B or C)")
     return [plan, ls]
 
 
 if __name__ == "__main__":
     import sys
 
-    for p in make_sample_set(Path(sys.argv[1] if len(sys.argv) > 1 else "sample")):
+    for p in make_sample_set(Path(sys.argv[1] if len(sys.argv) > 1 else "sample"), sys.argv[2] if len(sys.argv) > 2 else "B"):
         print(p)

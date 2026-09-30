@@ -105,6 +105,14 @@ class Structure(BaseModel):
         return self.observations[0].evidence if self.observations else None
 
 
+class SurfacePoint(BaseModel):
+    """Finished surface level at a point along a pipe, between its structures."""
+
+    dist_m: float  # from the upstream structure
+    level: float
+    evidence: Evidence | None = None
+
+
 class Pipe(BaseModel):
     id: str
     from_id: str | None = None  # upstream structure (normalised id)
@@ -120,6 +128,7 @@ class Pipe(BaseModel):
     location: str = "road"  # road / nature_strip / easement / open_space - drives cover rules
     status: Status = Status.proposed
     line: str | None = None  # long-section line name
+    surface_points: list[SurfacePoint] = Field(default_factory=list)
     observations: list[Observation] = Field(default_factory=list)
 
     def observe(self, attr: str, value: Any, evidence: Evidence) -> None:
@@ -260,6 +269,7 @@ class ReviewSettings(BaseModel):
     dispositions: dict[str, dict[str, str]] = Field(default_factory=dict)  # fingerprint -> {status, note}
     use_ai: bool = True
     use_vision_extraction: bool = False
+    compare_to: str | None = None  # id of an earlier review of the same design (previous revision)
 
 
 class Review(BaseModel):
@@ -274,6 +284,7 @@ class Review(BaseModel):
     summary: str | None = None  # senior reviewer narrative
     ai_status: str | None = None
     ai_calls: list[dict[str, Any]] = Field(default_factory=list)  # per-call timings (label, seconds, tokens)
+    comparison: dict[str, Any] | None = None  # siris.compare.Comparison vs settings.compare_to
 
     def counts(self) -> dict[str, int]:
         out = {s.value: 0 for s in SEVERITY_ORDER}

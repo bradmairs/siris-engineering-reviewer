@@ -41,7 +41,7 @@ Finding IDs are prefixed by category: `DR` drafting, `AR` arithmetic, `CV` civil
 
 | Check | Rule parameter(s) |
 |---|---|
-| `standards.cover` | `min_cover_m.<location>`, `pipe_od_mm.<material>`. Cover = SL − (IL + DN + wall) at each end; not checked at headwalls/endwalls |
+| `standards.cover` | `min_cover_m.<location>`, `pipe_od_mm.<material>`. Cover = SL − (IL + DN + wall) at each end (not at headwalls/endwalls), and at every finished-surface level printed on the long section between the structures (invert interpolated between the end inverts; one finding per pipe at the worst point) |
 | `standards.min_diameter` | `min_diameter_mm` |
 | `standards.grade_limits` | `min_grade_pct`, `max_grade_pct` |
 | `standards.pipe_length` | `max_pipe_length_m` |

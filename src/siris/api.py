@@ -73,7 +73,7 @@ def _run(rid: str) -> None:
             r = store.load(rid)
             r.status, r.error = "running", None
             store.save(r)
-        r = run_review(r, store.files(rid), progress, manual_model=store.manual_model(rid))
+        r = run_review(r, store.files(rid), progress, manual_model=store.manual_model(rid), previous=_previous(r))
         r.status, r.progress = "done", ""
     except Exception as e:  # report any failure to the UI rather than leaving it 'running'
         log.exception("review %s failed", rid)
@@ -81,6 +81,29 @@ def _run(rid: str) -> None:
         r.status, r.error, r.progress = "error", f"{type(e).__name__}: {e}", ""
     with _lock:
         store.save(r)
+
+
+def _previous(r):
+    """The earlier review this one is compared with, if set and still available."""
+    pid = r.settings.compare_to
+    if not pid or pid == r.id:
+        return None
+    try:
+        prev = store.load(pid)
+    except KeyError:
+        return None
+    return prev if prev.status == "done" else None
+
+
+def _check_compare_to(pid: str | None, rid: str | None = None) -> None:
+    if not pid:
+        return
+    if pid == rid:
+        raise HTTPException(400, "a review cannot be compared with itself")
+    try:
+        store.load(pid)
+    except KeyError:
+        raise HTTPException(400, f"review {pid} to compare with was not found")
 
 
 def _queue(rid: str) -> None:
@@ -129,6 +152,7 @@ async def create_review(
     use_ai: bool = Form(True),
     use_vision: bool = Form(False),
     notes: str = Form(""),
+    compare_to: str = Form(""),
 ) -> dict[str, str]:
     uploads = []
     total = 0
@@ -147,7 +171,9 @@ async def create_review(
         use_ai=use_ai,
         use_vision_extraction=use_vision,
         context_notes=[n.strip() for n in notes.splitlines() if n.strip()],
+        compare_to=compare_to or None,
     )
+    _check_compare_to(rs.compare_to)
     if rs.profile not in {p["id"] for p in list_profiles()}:
         raise HTTPException(400, f"unknown profile {rs.profile}")
     r = store.create(name.strip() or "Untitled project", uploads, rs)
@@ -176,6 +202,7 @@ class RerunBody(BaseModel):
     pipe_overrides: dict[str, dict[str, Any]] | None = None
     use_ai: bool | None = None
     use_vision_extraction: bool | None = None
+    compare_to: str | None = None  # "" clears it
 
 
 @app.post("/api/reviews/{rid}/rerun")
@@ -186,6 +213,9 @@ def rerun(rid: str, body: RerunBody) -> dict[str, str]:
     upd = body.model_dump(exclude_none=True)
     if "profile" in upd and upd["profile"] not in {p["id"] for p in list_profiles()}:
         raise HTTPException(400, "unknown profile")
+    if "compare_to" in upd:
+        upd["compare_to"] = upd["compare_to"] or None
+        _check_compare_to(upd["compare_to"], rid)
     r.settings = r.settings.model_copy(update=upd)
     with _lock:
         store.save(r)

@@ -57,6 +57,8 @@ class Segment:
     ds: str
     attrs: dict = field(default_factory=dict)
     evidence: dict[str, Evidence] = field(default_factory=dict)
+    # finished surface between the structures: (distance from upstream structure m, level, evidence)
+    surface_points: list[tuple[float, float, Evidence]] = field(default_factory=list)
 
 
 @dataclass
@@ -174,6 +176,8 @@ def extract_long_sections(pt: PageText, sheet_no: str | None) -> list[LongSectio
 
         # --- values in the band table --------------------------------------
         point_vals: dict[str, dict[str, list[tuple[float, float, TextLine]]]] = {s.id: {} for s in ordered}
+        # surface levels / chainages printed between structures (grade breaks, regular intervals)
+        between: dict[str, list[tuple[float, float, TextLine]]] = {"surface": [], "chainage": []}
         seg_vals: dict[int, dict[str, list[TextLine]]] = {i: {} for i in range(len(ordered) - 1)}
         for ln in pt.lines:
             if not (x_left + 1 < ln.cx < x_right and top <= ln.cy <= bottom):
@@ -185,7 +189,9 @@ def extract_long_sections(pt: PageText, sheet_no: str | None) -> list[LongSectio
             at_station = abs(nearest.x - ln.cx) <= tol
             if kind in POINT_BANDS:
                 if not at_station:
-                    continue  # intermediate chainages / levels between structures
+                    if kind in between:
+                        between[kind] += [(v, ln.cx, ln) for v in _numbers(ln.text)[:1]]
+                    continue
                 for v in _numbers(ln.text):
                     point_vals[nearest.id].setdefault(kind, []).append((v, ln.cx, ln))
             else:
@@ -273,7 +279,31 @@ def extract_long_sections(pt: PageText, sheet_no: str | None) -> list[LongSectio
                 if "design_flow_m3s" in parsed:
                     seg.attrs["design_flow_m3s"] = parsed["design_flow_m3s"]
                     seg.evidence["design_flow_m3s"] = ev(ln)
+            seg.surface_points = _surface_between(a, b, us, between, tol)
             segments.append(seg)
 
         sections.append(LongSection(name=name, stations=flow_order, segments=segments, warnings=warnings))
     return sections
+
+
+def _surface_between(a: Station, b: Station, us: Station, between: dict, tol: float) -> list[tuple[float, float, Evidence]]:
+    """Surface levels printed between two stations, as distance from the upstream structure.
+
+    Chainage comes from a chainage value printed in the same column when there is one,
+    otherwise it is interpolated from the x position (long sections are drawn to a
+    uniform horizontal scale). Needs both stations' chainages.
+    """
+    if a.chainage is None or b.chainage is None or b.x == a.x:
+        return []
+    out = []
+    for level, x, ln in between["surface"]:
+        if not (a.x + tol < x < b.x - tol):
+            continue
+        ch = next((c for c, cx, _ in between["chainage"] if abs(cx - x) <= tol), None)
+        if ch is None:
+            ch = a.chainage + (b.chainage - a.chainage) * (x - a.x) / (b.x - a.x)
+        dist = abs(ch - us.chainage)
+        e = us.evidence.get("label")
+        ev_pt = Evidence(**{**e.model_dump(), "bbox": ln.bbox, "text": ln.text}) if e else None
+        out.append((round(dist, 3), level, ev_pt))
+    return sorted(out, key=lambda t: t[0])

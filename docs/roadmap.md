@@ -16,10 +16,10 @@
 - [ ] Read pit schedules and drainage calculation tables (design flows, pit types) from the PDF
 - [ ] Read the vector linework on the plan to get true pit positions, pipe geometry and service crossings
       (lets the plan-only pipe association and crossing checks stop relying on label positions)
-- [ ] Surface levels along the pipe (from the long-section surface band) so cover is checked between structures too
+- [x] Surface levels along the pipe (from the long-section surface band) so cover is checked between structures too
 - [ ] HGL / pit-loss check (Missouri charts or a standard loss-coefficient method) and freeboard
 - [ ] Pipe class vs cover/loading check (AS/NZS 3725 installation tables)
-- [ ] Previous-review comparison: "what changed since rev A, and were the findings fixed?"
+- [x] Previous-review comparison: "what changed since rev A, and were the findings fixed?"
 
 ## V2: water supply
 - Mains sizes, classes, cover, valves/hydrants spacing, thrust blocks, separation from sewer/stormwater

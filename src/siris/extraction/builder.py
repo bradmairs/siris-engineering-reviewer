@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from ..model import Evidence, Pipe, Project, Status, Structure
+from ..model import Evidence, Pipe, Project, Status, Structure, SurfacePoint
 from .longsection import LongSection, extract_long_sections
 from .pdf import PageText, read_pages
 from .plan import PlanPipeLabel, PlanStructure, extract_plan
@@ -61,6 +61,8 @@ def _add_long_section(project: Project, ls: LongSection) -> None:
             p.observe("ds_invert", ds_inv, ds.evidence.get("invert_in") or ds.evidence.get("invert_out"))
         for k, v in seg.attrs.items():
             p.observe(k, v, seg.evidence[k])
+        if seg.surface_points and not p.surface_points:
+            p.surface_points = [SurfacePoint(dist_m=d, level=lv, evidence=e) for d, lv, e in seg.surface_points]
         if us.chainage is not None and ds.chainage is not None:
             ev = Evidence(**{**(ds.evidence.get("chainage") or ds.evidence["label"]).model_dump(), "source": "derived"})
             p.observe("chainage_length", round(abs(ds.chainage - us.chainage), 3), ev)

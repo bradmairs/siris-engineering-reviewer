@@ -67,8 +67,17 @@ pytest                                                       # test suite
 3. **Design model:** shows what was read from the drawings. Set each pipe's location (road / nature strip / easement /
    open space), which decides the cover rule, and its design flow, which turns on the capacity checks. If extraction got
    something wrong, download the model JSON, correct it and upload it. The checks then run on your corrected model.
-4. **Outputs:** the *Report* is a standalone HTML file you can keep with the project. The *Marked-up PDF* has every open
-   finding boxed on the drawings, with a note attached.
+4. **Next revision:** when you issue the next revision, start a new review and pick the earlier one under *Compare with
+   an earlier review*. The *Changes* tab then lists:
+   - findings that have been resolved, are new, or are still open;
+   - design values that changed;
+   - revision letters that changed.
+
+   Your accept/dismiss decisions carry over, so you don't dismiss the same thing twice. To try it, generate the sample
+   twice with `siris demo --out rev-b` and `siris demo --out rev-c --revision C`. Rev C has three of the errors fixed.
+5. **Outputs:** the *Report* is a standalone HTML file you can keep with the project. The *Marked-up PDF* has every open
+   finding boxed on the drawings, with a note attached. From the command line, `siris review ... --compare
+   old/review.json` does the same comparison.
 
 ### Severity levels
 
@@ -176,7 +185,8 @@ goes.
   Scanned sheets go through vision extraction, which is less reliable. Always glance at the *Design model* tab.
 - Pipe labels on plans are matched to pipe runs by position. When a set has long sections, those define the runs and plan
   labels are snapped onto them.
-- Cover is checked at structures using the structure surface level. The surface between structures isn't known.
+- Cover between structures is only checked where the long section prints finished-surface levels between them. The
+  invert there is interpolated linearly between the structure inverts.
 - Capacity is **full-bore Manning** as a screening check. There is no HGL or pit-loss analysis yet.
 - Checks only know about the drawings you upload. References to sheets that weren't uploaded are reported as information.
 
