@@ -131,6 +131,20 @@ rules:
     document: ARR 2019 Book 9 / project hydraulic basis of design
     clause: TBC
 
+  # ---- Pipe class vs cover (screening) -----------------------------------
+  - id: SW-CLASS-RCP
+    parameter: pipe_class.rcp_min_class
+    value:
+      road: [[0.0, 0.6, 4], [0.6, 1.0, 3], [1.0, 3.5, 2], [3.5, 6.0, 3]]
+      default: [[0.0, 0.45, 3], [0.45, 4.0, 2], [4.0, 6.0, 3]]
+    title: Minimum reinforced concrete pipe load class by cover (bands of [min cover, max cover, class], per location)
+    document: AS/NZS 3725 installation and load tables / manufacturer design charts
+    clause: TBC
+    note: >-
+      Screening values only. The required class depends on DN, installation support type (H1/H2/HS1-3),
+      trench width, soil and design traffic load. Replace with values from your design charts. Locations
+      not listed use `default`. Cover beyond the last band is reported as needing specific design.
+
   # ---- Pipe outside diameters (for cover calculation) ----------------------
   - id: SW-OD-RCP
     parameter: pipe_od_mm.RCP

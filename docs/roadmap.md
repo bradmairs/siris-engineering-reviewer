@@ -18,7 +18,7 @@
       (lets the plan-only pipe association and crossing checks stop relying on label positions)
 - [x] Surface levels along the pipe (from the long-section surface band) so cover is checked between structures too
 - [x] HGL / freeboard screening check (standard loss-coefficient method); Missouri-chart pit losses still to do
-- [ ] Pipe class vs cover/loading check (AS/NZS 3725 installation tables)
+- [x] Pipe class vs cover screening check (concrete pipes; class-by-cover table in the profile, to be replaced with your design charts). Flexible pipe stiffness (SN) still to do
 - [x] Previous-review comparison: "what changed since rev A, and were the findings fixed?"
 
 ## V2: water supply

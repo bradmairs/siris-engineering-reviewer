@@ -234,6 +234,106 @@ def _cover_between(ctx: Ctx, p, od: float, rule) -> Finding | None:
     )
 
 
+def _cover_range(ctx: Ctx, p, od: float):
+    """(least, greatest) cover along a pipe, each as (cover, where), from the structure ends and
+    any long-section surface points between them. Ends at outlet structures are skipped."""
+    wall = (od - p.diameter_mm) / 2000.0
+    pts = []
+    for sid, inv in ((p.from_id, p.us_invert), (p.to_id, p.ds_invert)):
+        s = ctx.net.structures.get(sid or "")
+        if s is None or s.surface_level is None or inv is None or s.kind in ("headwall", "endwall", "outfall"):
+            continue
+        pts.append((s.surface_level - (inv + p.diameter_mm / 1000.0 + wall), f"at {s.label}"))
+    a, b = ctx.net.structures.get(p.from_id or ""), ctx.net.structures.get(p.to_id or "")
+    span = abs(b.chainage - a.chainage) if a and b and a.chainage is not None and b.chainage is not None else p.length_m
+    if p.surface_points and span and p.us_invert is not None and p.ds_invert is not None:
+        for pt in p.surface_points:
+            inv = p.us_invert - (p.us_invert - p.ds_invert) * min(pt.dist_m / span, 1.0)
+            pts.append((pt.level - (inv + p.diameter_mm / 1000.0 + wall), f"{pt.dist_m:.1f} m downstream of {a.label if a else p.from_id}"))
+    if not pts:
+        return None
+    return min(pts), max(pts)
+
+
+def _class_number(pipe_class: str | None) -> int | None:
+    digits = "".join(ch for ch in (pipe_class or "") if ch.isdigit())
+    return int(digits) if digits and not (pipe_class or "").upper().startswith("SN") else None
+
+
+@check("standards.pipe_class")
+def pipe_class(ctx: Ctx) -> list[Finding]:
+    """Screening check of reinforced concrete pipe load class against cover (AS/NZS 3725 style).
+
+    The profile gives, per location, bands of [min cover, max cover, minimum class]. Cover
+    outside every band (very deep) asks for specific structural design.
+    """
+    rule = ctx.rule("pipe_class.rcp_min_class")
+    if rule is None or not isinstance(rule.value, dict):
+        return []
+    out = []
+    for p in _proposed(ctx):
+        if (p.material or "").upper() not in ("RCP", "FRC") or not p.diameter_mm:
+            continue
+        bands = rule.value.get(p.location) or rule.value.get("default")
+        od = ctx.pipe_od_mm(p)
+        rng = _cover_range(ctx, p, od) if bands and od else None
+        if rng is None:
+            continue
+        have = _class_number(p.pipe_class)
+        need, why = 0, None
+        for cov, where in rng:
+            band = next(((lo, hi, c) for lo, hi, c in bands if lo <= cov < hi), None)
+            if band is None and cov < min(lo for lo, _, _ in bands):
+                band = min(bands)  # cover below the table (or negative): shallowest band applies
+            if band is None:
+                if cov >= max(hi for _, hi, _ in bands):
+                    out.append(
+                        Finding(
+                            check="standards.pipe_class",
+                            category="standards",
+                            severity=Severity.check,
+                            title="Cover beyond the pipe class table – specific design needed",
+                            subject=subject_pipe(p, ctx.net),
+                            summary=f"{cov:.2f} m cover {where} is deeper than the profile's class table covers "
+                            f"({max(hi for _, hi, _ in bands):.1f} m).",
+                            evidence=pipe_evidence(p, "pipe_class", "diameter_mm", "us_invert", "ds_invert"),
+                            values={"cover (m)": round(cov, 3), "class": p.pipe_class, "location": p.location},
+                            requirement=rule.requirement(),
+                            action="Confirm the pipe class and installation type by structural design to AS/NZS 3725.",
+                            confidence=Confidence.medium,
+                        )
+                    )
+                continue
+            if band[2] > need:
+                need, why = band[2], (cov, where, band)
+        if not need or (have is not None and have >= need):
+            continue
+        cov, where, (lo, hi, c) = why
+        table = "; ".join(f"{lo:.2f}–{hi:.2f} m → class {c}" for lo, hi, c in bands)
+        out.append(
+            Finding(
+                check="standards.pipe_class",
+                category="standards",
+                severity=Severity.major if have is not None else Severity.info,
+                title="Pipe class not specified" if have is None else "Pipe class may be too low for the cover",
+                subject=subject_pipe(p, ctx.net),
+                summary=(f"DN{p.diameter_mm} {p.material} " + (f"class {p.pipe_class}" if have is not None else "has no class shown")
+                         + f"; {cov:.2f} m cover {where} in {p.location.replace('_', ' ')} calls for at least class {need}."),
+                evidence=pipe_evidence(p, "pipe_class", "diameter_mm", "us_invert", "ds_invert"),
+                values={"class shown": p.pipe_class, "governing cover (m)": round(cov, 3), "location": p.location,
+                        "least / greatest cover (m)": f"{rng[0][0]:.2f} / {rng[1][0]:.2f}"},
+                calculation=f"cover {cov:.3f} m is in band {lo:.2f}–{hi:.2f} m → minimum class {c}\nclass table ({p.location}): {table}",
+                requirement=rule.requirement(),
+                reasoning="A screening table of minimum load class by cover and location stands in for the AS/NZS 3725 "
+                "load calculation (traffic loading governs at shallow cover, soil load when deep). It assumes the "
+                "standard installation support type; the project's structural design governs.",
+                action="Increase the pipe class, or confirm the class by AS/NZS 3725 calculation for the installation type specified.",
+                confidence=Confidence.high if rule.verified else Confidence.medium,
+            )
+        )
+    return out
+
+
 @check("standards.min_diameter")
 def min_diameter(ctx: Ctx) -> list[Finding]:
     rule = ctx.rule("min_diameter_mm")
