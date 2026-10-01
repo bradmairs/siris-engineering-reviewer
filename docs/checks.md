@@ -45,6 +45,7 @@ Finding IDs are prefixed by category: `DR` drafting, `AR` arithmetic, `CV` civil
 | `standards.min_diameter` | `min_diameter_mm` |
 | `standards.grade_limits` | `min_grade_pct`, `max_grade_pct` |
 | `standards.pipe_length` | `max_pipe_length_m` |
+| `standards.pipe_class` | `pipe_class.rcp_min_class` (bands of [min cover, max cover, minimum class] per location, `default` for the rest). Reinforced concrete pipes only: the governing cover (ends and long-section surface points) sets the minimum class. Class below it → major; no class shown → info; cover beyond the table → check (specific design). A screening table, not the AS/NZS 3725 load calculation |
 
 ## Hydraulics (`hydraulic.py`)
 

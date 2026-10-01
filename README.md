@@ -189,6 +189,8 @@ goes.
   invert there is interpolated linearly between the structure inverts.
 - Capacity is **full-bore Manning**, and the HGL is a **screening** backwater calculation with simple pit-loss
   coefficients. Neither replaces the project's own HGL analysis.
+- The pipe class check compares concrete pipe class with a simple class-by-cover table in the profile. It does not do the
+  AS/NZS 3725 load calculation, and flexible pipe stiffness (SN) isn't checked yet.
 - Checks only know about the drawings you upload. References to sheets that weren't uploaded are reported as information.
 
 ## Project layout

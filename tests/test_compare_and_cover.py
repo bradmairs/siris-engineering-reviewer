@@ -117,3 +117,20 @@ def test_hgl_needs_flows(sample_files):
     # only the outfall tailwater is known: no freeboard findings, one note saying why
     assert [f.severity.value for f in fs] == ["info"]
     assert "no design flow" in fs[0].summary and "SWP3" in fs[0].summary
+
+
+def test_pipe_class_vs_cover(sample_files):
+    from siris.checks.geometry import _class_number
+
+    assert _class_number("3") == 3 and _class_number("CL4") == 4 and _class_number("SN8") is None and _class_number(None) is None
+    r = _review(sample_files)
+    found = {f.subject: f for f in r.findings if f.check == "standards.pipe_class"}
+    assert set(found) == {"Pipe SWP1 → SWP2", "Pipe SWP3 → SWP4", "Pipe SWP4 → HW1"}
+    f = found["Pipe SWP1 → SWP2"]
+    assert f.severity.value == "major" and "class 2" in f.summary and "at least class 4" in f.summary
+    assert "25.0 m downstream of SWP1" in f.summary  # governed by the surface point between the pits
+    assert f.requirement and f.requirement.verified is False
+    # a nature-strip location uses the non-trafficked bands: 0.24 m still needs class 3, not 4
+    r = _review(sample_files, pipe_overrides={"SWP1-SWP2": {"location": "nature_strip"}})
+    f = next(f for f in r.findings if f.check == "standards.pipe_class" and f.subject == "Pipe SWP1 → SWP2")
+    assert "at least class 3" in f.summary
