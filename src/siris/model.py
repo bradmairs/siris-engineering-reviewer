@@ -93,6 +93,7 @@ class Structure(BaseModel):
     depth: float | None = None  # stated depth to invert, if shown
     chainage: float | None = None  # along the long section it appears on
     is_outfall: bool = False
+    hgl: float | None = None  # design-event water level from the HGL screening check
     observations: list[Observation] = Field(default_factory=list)
 
     def observe(self, attr: str, value: Any, evidence: Evidence) -> None:

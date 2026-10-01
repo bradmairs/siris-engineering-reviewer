@@ -52,6 +52,7 @@ Finding IDs are prefixed by category: `DR` drafting, `AR` arithmetic, `CV` civil
 |---|---|
 | `hydraulic.velocity` | Full-bore Manning velocity vs `min_velocity_ms` / `max_velocity_ms` |
 | `hydraulic.capacity` | Needs a design flow (from the long section, e.g. `Q=120 L/s`, or entered in the Design model tab). Over capacity → major/critical; utilisation below `optimisation.low_utilisation` → suggests the smallest standard DN that works and is not smaller than any upstream pipe |
+| `hydraulic.hgl` | Screening HGL by the standard backwater method from each outfall (tailwater = outlet obvert or `hgl.tailwater`), full-pipe Manning friction, pit losses k·V²/2g (`hgl.pit_loss_k`: head / through / junction). Water level above surface → critical; freeboard below `hgl.min_freeboard_m` → major. Needs design flows down to the outfall; the computed HGL shows in the Design model tab |
 | `optimisation.excess_depth` | Head-of-line pipe with more than `optimisation.excess_cover_m` above minimum cover |
 
 ## Adding a check

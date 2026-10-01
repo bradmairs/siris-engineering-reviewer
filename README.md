@@ -187,7 +187,8 @@ goes.
   labels are snapped onto them.
 - Cover between structures is only checked where the long section prints finished-surface levels between them. The
   invert there is interpolated linearly between the structure inverts.
-- Capacity is **full-bore Manning** as a screening check. There is no HGL or pit-loss analysis yet.
+- Capacity is **full-bore Manning**, and the HGL is a **screening** backwater calculation with simple pit-loss
+  coefficients. Neither replaces the project's own HGL analysis.
 - Checks only know about the drawings you upload. References to sheets that weren't uploaded are reported as information.
 
 ## Project layout

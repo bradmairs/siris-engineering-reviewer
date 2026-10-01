@@ -90,3 +90,30 @@ def test_api_compare(sample_files, rev_c):
     assert client.post(f"/api/reviews/{second}/rerun", json={"compare_to": ""}).status_code == 200
     assert _wait(client, second)["comparison"] is None
     assert client.post(f"/api/reviews/{second}/rerun", json={"compare_to": second}).status_code == 400
+
+
+def test_hgl_and_freeboard(sample_files):
+    r = _review(sample_files)
+    s = r.project.network.structures
+    assert s["HW1"].hgl == pytest.approx(103.025)  # tailwater = DN525 outlet obvert
+    assert s["SWP3"].hgl == pytest.approx(105.066, abs=0.002)
+    f = next(f for f in r.findings if f.check == "hydraulic.hgl" and f.subject == "SWP3")
+    assert f.severity.value == "critical" and "166 mm above" in f.summary
+    assert "Sf = (Qn / (A R^2/3))² = 1.435%" in f.calculation  # DN375 carrying 210 L/s
+    g = next(f for f in r.findings if f.check == "hydraulic.hgl" and f.subject == "SWP2")
+    assert g.severity.value == "major" and g.requirement.value == 0.15
+    # SWP4 has ~190 mm freeboard: no finding
+    assert not any(f.check == "hydraulic.hgl" and f.subject == "SWP4" for f in r.findings)
+
+
+def test_hgl_needs_flows(sample_files):
+    from siris.checks import run_checks
+    from siris.standards.library import load_profile
+
+    project = _review(sample_files).project
+    for p in project.network.pipes:
+        p.design_flow_m3s = None
+    fs = [f for f in run_checks(project, load_profile("vic-council-idm"), ReviewSettings(use_ai=False)) if f.check == "hydraulic.hgl"]
+    # only the outfall tailwater is known: no freeboard findings, one note saying why
+    assert [f.severity.value for f in fs] == ["info"]
+    assert "no design flow" in fs[0].summary and "SWP3" in fs[0].summary

@@ -110,6 +110,27 @@ rules:
     document: Typical published values - confirm against the project hydraulic basis of design
     clause: n/a
 
+  # ---- Hydraulic grade line (screening) -----------------------------------
+  - id: SW-HGL-FREEBOARD
+    parameter: hgl.min_freeboard_m
+    value: 0.15
+    title: Minimum freeboard from the design-event water level in a structure to its surface / grate level
+    document: Council design manual / ARR 2019 Book 9
+    clause: TBC
+  - id: SW-HGL-PITLOSS
+    parameter: hgl.pit_loss_k
+    value: {head: 0.5, through: 0.5, junction: 1.5}
+    title: Structure head-loss coefficients (k x V^2/2g of the outlet pipe) used for the HGL screening check
+    document: Typical published values - replace with the project's pit-loss method (e.g. Missouri charts)
+    clause: n/a
+    note: head = no inlet pipe, through = one inlet, junction = two or more inlets. Bends and changes of size are not distinguished.
+  - id: SW-HGL-TAILWATER
+    parameter: hgl.tailwater
+    value: obvert
+    title: Tailwater assumed at the outfall - obvert of the outlet pipe - unless a design tailwater level is set
+    document: ARR 2019 Book 9 / project hydraulic basis of design
+    clause: TBC
+
   # ---- Pipe outside diameters (for cover calculation) ----------------------
   - id: SW-OD-RCP
     parameter: pipe_od_mm.RCP
