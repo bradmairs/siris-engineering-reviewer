@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siris"
-version = "0.1.0"
+version = "1.0.0"
 description = "Pre-review assistant for civil/water engineering design drawings (Victoria, AU)"
 readme = "README.md"
 requires-python = ">=3.11"
